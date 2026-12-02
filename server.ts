@@ -228,13 +228,26 @@ app.post('/api/keyword/serp', async (req, res) => {
       .map((i: any, n: number) => ({
         rank: n + 1,
         title: i.title ?? '',
-        url: i.url ?? '',
+        /* L'URL renvoyee est une redirection Google : le vrai site est
+           dans le fil d'Ariane et dans website_name. */
         domain: (() => {
-          try {
-            return new URL(i.url).hostname.replace(/^www\./, '');
-          } catch {
-            return i.domain ?? '';
-          }
+          const crumb = String(i.breadcrumb ?? '').split('\u203a')[0].trim();
+          const from = (u: string) => {
+            try {
+              return new URL(u.startsWith('http') ? u : `https://${u}`).hostname.replace(/^www\./, '');
+            } catch {
+              return '';
+            }
+          };
+          const d = from(crumb);
+          if (d && d !== 'google.com') return d;
+          const u = from(String(i.url ?? ''));
+          return u && u !== 'google.com' ? u : String(i.website_name ?? '');
+        })(),
+        site: i.website_name ?? null,
+        url: (() => {
+          const crumb = String(i.breadcrumb ?? '').split('\u203a')[0].trim();
+          return crumb.startsWith('http') ? crumb : (i.url ?? '');
         })(),
         description: i.description ?? '',
       }));

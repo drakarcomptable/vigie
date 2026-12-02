@@ -46,7 +46,7 @@ export function SearchBar({
           if (!multiline && e.key === 'Enter') onSubmit();
         }}
         className={`flex-1 border bg-surface px-3 text-[14px] outline-none placeholder:text-muted focus:border-brass ${
-          multiline ? 'py-2 font-mono leading-relaxed' : 'h-10'
+          multiline ? 'py-2 leading-relaxed' : 'h-10'
         }`}
       />
       <div className={multiline ? 'flex flex-col gap-2' : 'flex gap-2'}>

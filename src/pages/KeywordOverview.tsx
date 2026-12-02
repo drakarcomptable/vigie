@@ -113,7 +113,7 @@ export default function KeywordOverview() {
           <div className="grid grid-cols-1 border bg-surface md:grid-cols-[1.35fr_1fr_1fr_1fr] [&>*]:border-rule [&>*+*]:border-t md:[&>*+*]:border-l md:[&>*+*]:border-t-0">
             <div className="px-5 py-4">
               <div className="text-[11px] text-muted">Volume mensuel</div>
-              <div className="readout mt-1 text-[44px] leading-none font-semibold">{volume(data.volume)}</div>
+              <div className="readout mt-1.5 text-[32px] leading-none font-semibold tracking-tight">{volume(data.volume)}</div>
               {data.volume_note ? (
                 <p className="mt-2 max-w-[32ch] text-[11px] leading-snug text-muted">{data.volume_note}</p>
               ) : (

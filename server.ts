@@ -350,12 +350,19 @@ app.get('/api/account', async (_req, res) => {
   }
 });
 
-const dist = join(__dirname, 'dist');
-if (existsSync(dist)) {
-  app.use(express.static(dist));
-  app.get('*', (_req, res) => res.sendFile(join(dist, 'index.html')));
+/* Sur Vercel, la plateforme sert elle-meme les fichiers statiques et
+   n'ouvre aucun port : l'application Express y est un simple gestionnaire. */
+const ON_VERCEL = Boolean(process.env.VERCEL);
+
+if (!ON_VERCEL) {
+  const dist = join(__dirname, 'dist');
+  if (existsSync(dist)) {
+    app.use(express.static(dist));
+    app.get('*', (_req, res) => res.sendFile(join(dist, 'index.html')));
+  }
+  app.listen(PORT, () => {
+    console.log(`Vigie — API sur http://localhost:${PORT} (identifiants : ${HAS_CREDS ? 'env' : 'proxy'})`);
+  });
 }
 
-app.listen(PORT, () => {
-  console.log(`Vigie — API sur http://localhost:${PORT} (identifiants : ${HAS_CREDS ? 'env' : 'proxy'})`);
-});
+export default app;

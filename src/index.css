@@ -1,0 +1,82 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Spline Sans Mono', ui-monospace, monospace;
+
+  /* Un instrument de mesure : encre profonde, laiton, aiguille oxyde. */
+  --color-paper: #f1f4f3;
+  --color-surface: #ffffff;
+  --color-sunk: #e7ecea;
+  --color-ink: #0b1b20;
+  --color-muted: #56696e;
+  --color-rule: #d2dbd9;
+  --color-hull: #0f2b33;
+  --color-hull-2: #163c46;
+  --color-brass: #a9761c;
+  --color-brass-soft: #f3e7cd;
+  --color-kelp: #2a7355;
+  --color-amber: #bf821b;
+  --color-needle: #b03a28;
+}
+
+:root {
+  color-scheme: light;
+}
+
+/* Tailwind 4 lit les variables du bloc @theme ; en sombre on redefinit
+   les memes noms au niveau racine. */
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --color-paper: #081418;
+  --color-surface: #0e2228;
+  --color-sunk: #0a1a1f;
+  --color-ink: #e3ebe9;
+  --color-muted: #879ca0;
+  --color-rule: #1c3b43;
+  --color-brass-soft: #2a2415;
+}
+
+* {
+  border-color: var(--color-rule);
+}
+
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Les chiffres sont le sujet : ils s'alignent en colonne, toujours. */
+.readout {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+  letter-spacing: -0.02em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brass);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-rule);
+  border-radius: 6px;
+}

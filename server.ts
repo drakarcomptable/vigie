@@ -1,0 +1,348 @@
+import express from 'express';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+/* Charge .env sans dependance : dotenv n'est pas garanti present au demarrage. */
+function loadEnv() {
+  for (const name of ['.env.local', '.env']) {
+    const p = join(__dirname, name);
+    if (!existsSync(p)) continue;
+    for (const line of readFileSync(p, 'utf8').split('\n')) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+      if (!m) continue;
+      const v = m[2].replace(/^["']|["']$/g, '');
+      if (!process.env[m[1]]) process.env[m[1]] = v;
+    }
+  }
+}
+loadEnv();
+
+const PORT = Number(process.env.PORT) || 3001;
+const DFS = 'https://api.dataforseo.com/v3';
+
+/* En conteneur agent, le proxy injecte l'authentification : on envoie un
+   gabarit que le proxy remplace. En production, les identifiants sont requis. */
+const LOGIN = process.env.DATAFORSEO_LOGIN || '';
+const PASSWORD = process.env.DATAFORSEO_PASSWORD || '';
+const HAS_CREDS = Boolean(LOGIN && PASSWORD);
+const AUTH = HAS_CREDS
+  ? 'Basic ' + Buffer.from(`${LOGIN}:${PASSWORD}`).toString('base64')
+  : 'Basic ' + Buffer.from('proxy-injected:proxy-injected').toString('base64');
+
+class DfsError extends Error {
+  constructor(message: string, readonly status = 502, readonly code?: number) {
+    super(message);
+  }
+}
+
+/** Un appel DataForSEO. Renvoie la premiere tache, ou leve avec le message de l'API. */
+async function dfs(path: string, body: unknown[]): Promise<any> {
+  let res: Response;
+  try {
+    res = await fetch(`${DFS}/${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: AUTH },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    throw new DfsError(`DataForSEO injoignable : ${(e as Error).message}`, 504);
+  }
+  if (res.status === 401 || res.status === 403) {
+    throw new DfsError(
+      'DataForSEO refuse les identifiants. Verifiez DATAFORSEO_LOGIN et DATAFORSEO_PASSWORD.',
+      502,
+    );
+  }
+  const json: any = await res.json().catch(() => null);
+  if (!json) throw new DfsError('Reponse DataForSEO illisible.', 502);
+  const task = json.tasks?.[0];
+  if (!task) throw new DfsError(json.status_message || 'Aucune tache renvoyee.', 502);
+  if (task.status_code !== 20000) {
+    throw new DfsError(task.status_message || 'Tache DataForSEO en echec.', 502, task.status_code);
+  }
+  return { task, cost: json.cost ?? 0 };
+}
+
+async function dfsGet(path: string): Promise<any> {
+  const res = await fetch(`${DFS}/${path}`, { headers: { Authorization: AUTH } });
+  const json: any = await res.json().catch(() => null);
+  const task = json?.tasks?.[0];
+  if (!task || task.status_code !== 20000) {
+    throw new DfsError(task?.status_message || 'Tache DataForSEO en echec.', 502);
+  }
+  return task;
+}
+
+/* Google Ads refuse la virgule et quelques symboles dans le texte d'un mot-cle.
+   On interroge la forme nettoyee, on reaffiche le libelle d'origine. */
+function sanitize(kw: string): string {
+  return kw.replace(/,/g, '.').replace(/\+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+
+type Monthly = { year: number; month: number; search_volume: number };
+
+function trend(monthly: Monthly[] | undefined, window = 24) {
+  if (!monthly?.length) return { series: [], peak: null as null | { label: string; volume: number }, change: null as null | number };
+  const all = [...monthly].sort((a, b) => a.year - b.year || a.month - b.month);
+  const s = all.slice(-window);
+  const series = s.map((m) => ({ label: `${MONTHS[m.month - 1]} ${String(m.year).slice(2)}`, volume: m.search_volume ?? 0 }));
+  const top = s.reduce((a, b) => ((b.search_volume ?? 0) > (a.search_volume ?? 0) ? b : a));
+  const last3 = s.slice(-3).reduce((n, m) => n + (m.search_volume ?? 0), 0);
+  const prev3 = s.slice(-6, -3).reduce((n, m) => n + (m.search_volume ?? 0), 0);
+  return {
+    series,
+    peak: { label: `${MONTHS[top.month - 1]} ${top.year}`, volume: top.search_volume ?? 0 },
+    change: prev3 > 0 ? Math.round(((last3 - prev3) / prev3) * 1000) / 10 : null,
+  };
+}
+
+const app = express();
+app.use(express.json({ limit: '5mb' }));
+
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, credentials: HAS_CREDS ? 'env' : 'proxy', service: 'vigie' });
+});
+
+/** Vue d'ensemble : DataForSEO Labs seul. Tout y est pour 0,012 $ au lieu de 0,102 $. */
+app.post('/api/keyword/overview', async (req, res) => {
+  const keyword = String(req.body?.keyword ?? '').trim();
+  const location_code = Number(req.body?.location_code) || 2250;
+  const language_code = String(req.body?.language_code ?? 'fr');
+  if (!keyword) return res.status(400).json({ error: 'Entrez un mot-cle.' });
+  const probe = sanitize(keyword);
+
+  try {
+    const { task, cost } = await dfs('dataforseo_labs/google/keyword_overview/live', [
+      { keywords: [probe], location_code, language_code },
+    ]);
+    const item = task.result?.[0]?.items?.[0] ?? null;
+    const ki = item?.keyword_info ?? {};
+    const props = item?.keyword_properties ?? {};
+    const intent = item?.search_intent_info ?? {};
+    const t = trend(ki.monthly_searches);
+
+    res.json({
+      keyword,
+      probed: probe !== keyword.toLowerCase() ? probe : null,
+      location_code,
+      language_code,
+      source: 'labs',
+      volume: ki.search_volume ?? null,
+      /* Absent n'est pas nul : on dit pourquoi plutot que d'afficher zero. */
+      volume_note: item
+        ? null
+        : "DataForSEO ne connait pas ce mot-cle : il n'atteint pas le seuil de mesure, ou ce n'est pas une requete de recherche.",
+      cpc: ki.cpc ?? null,
+      competition: ki.competition_level ?? null,
+      competition_index: ki.competition ?? null,
+      difficulty: props.keyword_difficulty ?? null,
+      difficulty_note:
+        props.keyword_difficulty == null
+          ? "Sous le seuil de calcul de DataForSEO. Non estimee : une valeur inventee serait pire qu'une case vide."
+          : null,
+      intent: intent.main_intent ?? null,
+      months: (ki.monthly_searches ?? []).length,
+      ...t,
+      cost,
+    });
+  } catch (e) {
+    const err = e as DfsError;
+    res.status(err.status ?? 502).json({ error: err.message, code: err.code });
+  }
+});
+
+/** Contre-mesure en direct chez Google Ads. Facturee 0,09 $, donc sur demande. */
+app.post('/api/keyword/verify', async (req, res) => {
+  const keyword = sanitize(String(req.body?.keyword ?? ''));
+  const location_code = Number(req.body?.location_code) || 2250;
+  const language_code = String(req.body?.language_code ?? 'fr');
+  if (!keyword) return res.status(400).json({ error: 'Entrez un mot-cle.' });
+  try {
+    const { task, cost } = await dfs('keywords_data/google_ads/search_volume/live', [
+      { keywords: [keyword], location_code, language_code },
+    ]);
+    const a = task.result?.[0] ?? null;
+    res.json({
+      volume: a?.search_volume ?? null,
+      cpc: a?.cpc ?? null,
+      competition: a?.competition ?? null,
+      source: 'google_ads',
+      cost,
+    });
+  } catch (e) {
+    const err = e as DfsError;
+    res.status(err.status ?? 502).json({ error: err.message });
+  }
+});
+
+/** Variantes et questions autour d'un mot-cle. */
+app.post('/api/keyword/ideas', async (req, res) => {
+  const keyword = sanitize(String(req.body?.keyword ?? ''));
+  const location_code = Number(req.body?.location_code) || 2250;
+  const language_code = String(req.body?.language_code ?? 'fr');
+  if (!keyword) return res.status(400).json({ error: 'Entrez un mot-cle.' });
+  try {
+    const { task, cost } = await dfs('dataforseo_labs/google/keyword_suggestions/live', [
+      { keyword, location_code, language_code, limit: 300, include_serp_info: false,
+        order_by: ['keyword_info.search_volume,desc'] },
+    ]);
+    const items = (task.result?.[0]?.items ?? []).map((it: any) => ({
+      keyword: it.keyword,
+      volume: it.keyword_info?.search_volume ?? null,
+      difficulty: it.keyword_properties?.keyword_difficulty ?? null,
+      cpc: it.keyword_info?.cpc ?? null,
+      intent: it.search_intent_info?.main_intent ?? null,
+    }));
+    const isQuestion = (k: string) =>
+      /^(comment|pourquoi|quel|quelle|quels|quelles|qui|quand|ou|est-ce|combien|que |qu'|what|how|why|where|when|which|who|is |are |can )/i.test(k);
+    res.json({
+      variants: items.filter((i: any) => !isQuestion(i.keyword)),
+      questions: items.filter((i: any) => isQuestion(i.keyword)),
+      cost,
+    });
+  } catch (e) {
+    const err = e as DfsError;
+    res.status(err.status ?? 502).json({ error: err.message });
+  }
+});
+
+/** Les dix premiers resultats organiques : ce que Google affiche vraiment. */
+app.post('/api/keyword/serp', async (req, res) => {
+  const keyword = String(req.body?.keyword ?? '').trim();
+  const location_code = Number(req.body?.location_code) || 2250;
+  const language_code = String(req.body?.language_code ?? 'fr');
+  if (!keyword) return res.status(400).json({ error: 'Entrez un mot-cle.' });
+  try {
+    const { task, cost } = await dfs('serp/google/organic/live/advanced', [
+      { keyword, location_code, language_code, device: 'desktop', depth: 10 },
+    ]);
+    const r = task.result?.[0] ?? {};
+    const items = (r.items ?? [])
+      .filter((i: any) => i.type === 'organic')
+      .slice(0, 10)
+      .map((i: any, n: number) => ({
+        rank: n + 1,
+        title: i.title ?? '',
+        url: i.url ?? '',
+        domain: (() => {
+          try {
+            return new URL(i.url).hostname.replace(/^www\./, '');
+          } catch {
+            return i.domain ?? '';
+          }
+        })(),
+        description: i.description ?? '',
+      }));
+    res.json({ keyword, results_count: r.se_results_count ?? null, items, cost });
+  } catch (e) {
+    const err = e as DfsError;
+    res.status(err.status ?? 502).json({ error: err.message });
+  }
+});
+
+/** Analyse par lots : jusqu'a 700 mots-cles, volume et difficulte. */
+app.post('/api/keyword/batch', async (req, res) => {
+  const raw: string[] = Array.isArray(req.body?.keywords) ? req.body.keywords : [];
+  const location_code = Number(req.body?.location_code) || 2250;
+  const language_code = String(req.body?.language_code ?? 'fr');
+  const map = new Map<string, string>();
+  for (const k of raw) {
+    const kw = String(k).trim();
+    if (!kw || kw.length > 80 || kw.split(/\s+/).length > 10) continue;
+    map.set(sanitize(kw), kw);
+  }
+  const probes = [...map.keys()].slice(0, 700);
+  if (!probes.length) return res.status(400).json({ error: 'Aucun mot-cle exploitable dans la liste.' });
+  try {
+    const [ads, diff] = await Promise.all([
+      dfs('keywords_data/google_ads/search_volume/live', [{ keywords: probes, location_code, language_code }]),
+      dfs('dataforseo_labs/google/bulk_keyword_difficulty/live', [
+        { keywords: probes, location_code, language_code },
+      ]).catch(() => null),
+    ]);
+    const kd = new Map<string, number | null>();
+    for (const it of diff?.task.result?.[0]?.items ?? []) kd.set(it.keyword, it.keyword_difficulty ?? null);
+    const rows = (ads.task.result ?? []).map((it: any) => ({
+      keyword: map.get(it.keyword) ?? it.keyword,
+      volume: it.search_volume ?? null,
+      difficulty: kd.get(it.keyword) ?? null,
+      cpc: it.cpc ?? null,
+      competition: it.competition ?? null,
+    }));
+    rows.sort((a: any, b: any) => (b.volume ?? -1) - (a.volume ?? -1));
+    res.json({
+      rows,
+      requested: probes.length,
+      measured: rows.filter((r: any) => r.volume).length,
+      cost: Number(((ads.cost ?? 0) + (diff?.cost ?? 0)).toFixed(5)),
+    });
+  } catch (e) {
+    const err = e as DfsError;
+    res.status(err.status ?? 502).json({ error: err.message });
+  }
+});
+
+/** Volume du meme mot-cle sur plusieurs marches. Sur demande : chaque marche est facture. */
+const MARKETS = [
+  { code: 2250, label: 'France', lang: 'fr' },
+  { code: 2056, label: 'Belgique', lang: 'fr' },
+  { code: 2756, label: 'Suisse', lang: 'fr' },
+  { code: 2124, label: 'Canada', lang: 'fr' },
+  { code: 2638, label: 'Reunion', lang: 'fr' },
+  { code: 2480, label: 'Maurice', lang: 'fr' },
+  { code: 2450, label: 'Madagascar', lang: 'fr' },
+];
+
+app.post('/api/keyword/markets', async (req, res) => {
+  const keyword = sanitize(String(req.body?.keyword ?? ''));
+  if (!keyword) return res.status(400).json({ error: 'Entrez un mot-cle.' });
+  try {
+    const out = await Promise.all(
+      MARKETS.map(async (m) => {
+        try {
+          const { task, cost } = await dfs('keywords_data/google_ads/search_volume/live', [
+            { keywords: [keyword], location_code: m.code, language_code: m.lang },
+          ]);
+          return { ...m, volume: task.result?.[0]?.search_volume ?? null, cost };
+        } catch {
+          return { ...m, volume: null, cost: 0, unavailable: true };
+        }
+      }),
+    );
+    res.json({
+      markets: out.sort((a, b) => (b.volume ?? -1) - (a.volume ?? -1)),
+      total: out.reduce((n, m) => n + (m.volume ?? 0), 0),
+      cost: Number(out.reduce((n, m) => n + m.cost, 0).toFixed(5)),
+    });
+  } catch (e) {
+    const err = e as DfsError;
+    res.status(err.status ?? 502).json({ error: err.message });
+  }
+});
+
+/** Solde et consommation du compte DataForSEO. */
+app.get('/api/account', async (_req, res) => {
+  try {
+    const task = await dfsGet('appendix/user_data');
+    const r = task.result?.[0] ?? {};
+    res.json({ login: r.login ?? null, balance: r.money?.balance ?? null, timezone: r.timezone ?? null });
+  } catch (e) {
+    const err = e as DfsError;
+    res.status(err.status ?? 502).json({ error: err.message });
+  }
+});
+
+const dist = join(__dirname, 'dist');
+if (existsSync(dist)) {
+  app.use(express.static(dist));
+  app.get('*', (_req, res) => res.sendFile(join(dist, 'index.html')));
+}
+
+app.listen(PORT, () => {
+  console.log(`Vigie — API sur http://localhost:${PORT} (identifiants : ${HAS_CREDS ? 'env' : 'proxy'})`);
+});

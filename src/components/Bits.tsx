@@ -1,0 +1,145 @@
+import { useState, type ReactNode } from 'react';
+import { Search, TriangleAlert, Loader2 } from 'lucide-react';
+import { LOCATIONS } from '../lib/api';
+import { band, BAND_COLOR, BAND_LABEL, volume as fmtVol } from '../lib/format';
+
+export function PageHead({ title, sub, right }: { title: string; sub?: string; right?: ReactNode }) {
+  return (
+    <div className="flex items-end justify-between gap-6 border-b px-7 py-4">
+      <div>
+        <h1 className="text-[19px] font-semibold tracking-tight">{title}</h1>
+        {sub && <p className="mt-0.5 max-w-[62ch] text-[13px] leading-relaxed text-muted">{sub}</p>}
+      </div>
+      {right}
+    </div>
+  );
+}
+
+export function SearchBar({
+  value,
+  onChange,
+  loc,
+  onLoc,
+  onSubmit,
+  busy,
+  placeholder = 'Un mot-clé…',
+  multiline,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  loc: number;
+  onLoc: (c: number) => void;
+  onSubmit: () => void;
+  busy?: boolean;
+  placeholder?: string;
+  multiline?: boolean;
+}) {
+  const Field = multiline ? 'textarea' : 'input';
+  return (
+    <div className="flex items-stretch gap-2 px-7 py-4">
+      <Field
+        rows={multiline ? 7 : undefined}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e: any) => onChange(e.target.value)}
+        onKeyDown={(e: any) => {
+          if (!multiline && e.key === 'Enter') onSubmit();
+        }}
+        className={`flex-1 border bg-surface px-3 text-[14px] outline-none placeholder:text-muted focus:border-brass ${
+          multiline ? 'py-2 font-mono leading-relaxed' : 'h-10'
+        }`}
+      />
+      <div className={multiline ? 'flex flex-col gap-2' : 'flex gap-2'}>
+        <select
+          value={loc}
+          onChange={(e) => onLoc(Number(e.target.value))}
+          className="h-10 border bg-surface px-2 text-[13px] outline-none focus:border-brass"
+          aria-label="Marché"
+        >
+          {LOCATIONS.map((l) => (
+            <option key={l.code} value={l.code}>
+              {l.label}
+            </option>
+          ))}
+        </select>
+        <button
+          onClick={onSubmit}
+          disabled={busy || !value.trim()}
+          className="flex h-10 items-center justify-center gap-2 bg-brass px-5 text-[13px] font-semibold text-white disabled:opacity-40"
+        >
+          {busy ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />}
+          {busy ? 'Mesure…' : 'Mesurer'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function ErrorNote({ message }: { message: string }) {
+  return (
+    <div className="mx-7 mb-5 flex items-start gap-2.5 border-l-2 bg-surface px-4 py-3" style={{ borderLeftColor: 'var(--color-needle)' }}>
+      <TriangleAlert size={16} style={{ color: 'var(--color-needle)' }} className="mt-px shrink-0" />
+      <p className="text-[13px] leading-relaxed">{message}</p>
+    </div>
+  );
+}
+
+/** Une difficulte absente ne vaut pas zero : elle se dit. */
+export function Diff({ value, note }: { value: number | null; note?: string | null }) {
+  const b = band(value);
+  if (value == null)
+    return (
+      <span className="text-[13px] text-muted" title={note ?? 'Non mesurée'}>
+        —
+      </span>
+    );
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="h-2 w-2 rounded-full" style={{ background: BAND_COLOR[b] }} />
+      <span className="readout text-[13px]">{value}</span>
+    </span>
+  );
+}
+
+export function Trend({ series, peak }: { series: { label: string; volume: number }[]; peak: { label: string } | null }) {
+  const [hover, setHover] = useState<number | null>(null);
+  if (!series.length) return null;
+  const max = Math.max(...series.map((s) => s.volume), 1);
+  const shown = hover != null ? series[hover] : null;
+  return (
+    <div>
+      <div className="flex items-end gap-[3px]" style={{ height: 68 }}>
+        {series.map((s, i) => {
+          const isPeak = peak?.label.startsWith(s.label.split(' ')[0]) && s.volume === max;
+          return (
+            <button
+              key={i}
+              onMouseEnter={() => setHover(i)}
+              onMouseLeave={() => setHover(null)}
+              onFocus={() => setHover(i)}
+              onBlur={() => setHover(null)}
+              className="group relative flex-1"
+              style={{ height: '100%' }}
+              aria-label={`${s.label} : ${fmtVol(s.volume)}`}
+            >
+              <span
+                className="absolute bottom-0 w-full transition-[height]"
+                style={{
+                  height: `${Math.max((s.volume / max) * 100, 2)}%`,
+                  background: isPeak || hover === i ? 'var(--color-brass)' : 'var(--color-rule)',
+                }}
+              />
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-2 flex items-baseline justify-between text-[11px] text-muted">
+        <span>{series[0].label}</span>
+        <span className="readout text-ink">{shown ? `${shown.label} · ${fmtVol(shown.volume)}` : ''}</span>
+        <span>{series[series.length - 1].label}</span>
+      </div>
+    </div>
+  );
+}
+
+export { BAND_LABEL, band };

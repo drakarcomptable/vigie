@@ -45,7 +45,7 @@ export function SearchBar({
         onKeyDown={(e: any) => {
           if (!multiline && e.key === 'Enter') onSubmit();
         }}
-        className={`flex-1 border bg-surface px-3 text-[14px] outline-none placeholder:text-muted focus:border-brass ${
+        className={`flex-1 rounded-md border bg-surface px-3 text-[14px] outline-none placeholder:text-muted focus:border-brass ${
           multiline ? 'py-2 leading-relaxed' : 'h-10'
         }`}
       />
@@ -53,7 +53,7 @@ export function SearchBar({
         <select
           value={loc}
           onChange={(e) => onLoc(Number(e.target.value))}
-          className="h-10 border bg-surface px-2 text-[13px] outline-none focus:border-brass"
+          className="h-10 rounded-md border bg-surface px-2.5 text-[13px] outline-none focus:border-brass"
           aria-label="Marché"
         >
           {LOCATIONS.map((l) => (
@@ -65,7 +65,7 @@ export function SearchBar({
         <button
           onClick={onSubmit}
           disabled={busy || !value.trim()}
-          className="flex h-10 items-center justify-center gap-2 bg-brass px-5 text-[13px] font-semibold text-white disabled:opacity-40"
+          className="flex h-10 items-center justify-center gap-2 rounded-md bg-brass px-5 text-[13px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
         >
           {busy ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />}
           {busy ? 'Mesure…' : 'Mesurer'}
@@ -77,7 +77,7 @@ export function SearchBar({
 
 export function ErrorNote({ message }: { message: string }) {
   return (
-    <div className="mx-7 mb-5 flex items-start gap-2.5 border-l-2 bg-surface px-4 py-3" style={{ borderLeftColor: 'var(--color-needle)' }}>
+    <div className="mx-7 mb-5 flex items-start gap-2.5 rounded-md border border-l-2 bg-surface px-4 py-3" style={{ borderLeftColor: 'var(--color-needle)' }}>
       <TriangleAlert size={16} style={{ color: 'var(--color-needle)' }} className="mt-px shrink-0" />
       <p className="text-[13px] leading-relaxed">{message}</p>
     </div>

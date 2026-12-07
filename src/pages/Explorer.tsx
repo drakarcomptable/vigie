@@ -58,7 +58,7 @@ export default function Explorer() {
               <select
                 value={sort}
                 onChange={(e) => setSort(e.target.value as Sort)}
-                className="border bg-surface px-2 py-1 text-[12.5px] outline-none focus:border-brass"
+                className="rounded-md border bg-surface px-2 py-1 text-[12.5px] outline-none focus:border-brass"
               >
                 <option value="volume">volume</option>
                 <option value="difficulty">facilité</option>
@@ -68,7 +68,7 @@ export default function Explorer() {
               <span className="readout text-ink">{shown.length}</span> affichés sur {rows.length}
             </span>
           </div>
-          <table className="w-full border bg-surface text-[13px]">
+          <table className="card w-full overflow-hidden text-[13px]">
             <thead>
               <tr className="border-b text-left text-[11px] text-muted">
                 <th className="px-4 py-2 font-medium">Mot-clé</th>

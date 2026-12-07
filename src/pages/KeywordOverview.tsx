@@ -1,16 +1,39 @@
 import { useState } from 'react';
 import { Globe2, ExternalLink, Loader2, ShieldCheck } from 'lucide-react';
 import { api, LOCATIONS, type Overview, type Idea, type SerpItem, type Market } from '../lib/api';
-import { volume, money, percent, BAND_LABEL, band, INTENT_LABEL, COMPETITION_LABEL } from '../lib/format';
+import { volume, money, percent, BAND_LABEL, band, BAND_COLOR, INTENT_LABEL, COMPETITION_LABEL } from '../lib/format';
 import { PageHead, SearchBar, ErrorNote, Diff, Trend } from '../components/Bits';
 
-function Cell({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string | null }) {
+/** Jauge circulaire : la difficulte se lit avant d'etre lue. */
+function Donut({ value }: { value: number | null }) {
+  const r = 26;
+  const c = 2 * Math.PI * r;
+  const pct = value ?? 0;
+  const color = value == null ? 'var(--color-rule)' : BAND_COLOR[band(value)];
   return (
-    <div className="px-5 py-4">
-      <div className="text-[11px] text-muted">{label}</div>
-      <div className="mt-1.5 text-[17px] font-medium">{children}</div>
-      {hint && <p className="mt-1.5 max-w-[34ch] text-[11px] leading-snug text-muted">{hint}</p>}
+    <div className="relative grid h-[68px] w-[68px] shrink-0 place-items-center">
+      <svg width="68" height="68" viewBox="0 0 68 68" className="-rotate-90">
+        <circle cx="34" cy="34" r={r} fill="none" stroke="var(--color-sunk)" strokeWidth="7" />
+        {value != null && (
+          <circle
+            cx="34" cy="34" r={r} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round"
+            strokeDasharray={`${(pct / 100) * c} ${c}`}
+          />
+        )}
+      </svg>
+      <span className="readout absolute text-[17px] font-semibold">
+        {value == null ? <span className="text-muted">—</span> : `${value}%`}
+      </span>
     </div>
+  );
+}
+
+function Card({ title, children, className = '' }: { title?: string; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={`card p-4 ${className}`}>
+      {title && <h3 className="mb-2 text-[12px] text-muted">{title}</h3>}
+      {children}
+    </section>
   );
 }
 
@@ -35,15 +58,10 @@ export default function KeywordOverview() {
     if (!q) return;
     setBusy(true);
     setErr(null);
-    setData(null);
-    setIdeas(null);
-    setSerp(null);
-    setMarkets(null);
-    setCheck(null);
+    setData(null); setIdeas(null); setSerp(null); setMarkets(null); setCheck(null);
     try {
       const o = await api.overview(q, { location_code: loc, language_code: lang });
       setData(o);
-      /* Les complements arrivent ensuite : la mesure principale s'affiche sans attendre. */
       api.ideas(q, { location_code: loc, language_code: lang }).then(setIdeas).catch(() => {});
       api.serp(q, { location_code: loc, language_code: lang }).then((s) => setSerp(s.items)).catch(() => {});
     } catch (e) {
@@ -77,6 +95,8 @@ export default function KeywordOverview() {
     }
   }
 
+  const maxMk = markets ? Math.max(...markets.markets.map((m) => m.volume ?? 0), 1) : 1;
+
   return (
     <div className="pb-16">
       <PageHead
@@ -87,17 +107,17 @@ export default function KeywordOverview() {
       {err && <ErrorNote message={err} />}
 
       {!data && !busy && !err && (
-        <div className="mx-7 border bg-surface px-6 py-10">
-          <p className="max-w-[56ch] text-[14px] leading-relaxed text-muted">
-            Entrez un mot-clé pour relever son volume. Chaque chiffre affiché vient d'une mesure&nbsp;; rien n'est
-            estimé. Quand une donnée manque, Vigie écrit pourquoi plutôt que d'afficher zéro.
+        <div className="mx-7 card px-6 py-10">
+          <p className="max-w-[58ch] text-[14px] leading-relaxed text-muted">
+            Entrez un mot-clé pour relever son volume. Chaque chiffre affiché vient d'une mesure&nbsp;;
+            rien n'est estimé. Quand une donnée manque, Vigie écrit pourquoi plutôt que d'afficher zéro.
           </p>
         </div>
       )}
 
       {data && (
         <div className="px-7">
-          <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h2 className="text-[22px] font-semibold tracking-tight">{data.keyword}</h2>
             <span className="text-[12px] text-muted">
               {market} · {data.months} mois d'historique · {data.cost.toFixed(4)} $ consommés
@@ -109,142 +129,166 @@ export default function KeywordOverview() {
             )}
           </div>
 
-          {/* Le bloc d'instruments : un seul encadrement, divise par filets. */}
-          <div className="grid grid-cols-1 border bg-surface md:grid-cols-[1.35fr_1fr_1fr_1fr] [&>*]:border-rule [&>*+*]:border-t md:[&>*+*]:border-l md:[&>*+*]:border-t-0">
-            <div className="px-5 py-4">
-              <div className="text-[11px] text-muted">Volume mensuel</div>
-              <div className="readout mt-1.5 text-[32px] leading-none font-semibold tracking-tight">{volume(data.volume)}</div>
+          <div className="grid gap-4 lg:grid-cols-4">
+            {/* Volume et difficulté */}
+            <Card>
+              <h3 className="text-[12px] text-muted">Volume</h3>
+              <div className="readout mt-1 text-[30px] font-semibold leading-none tracking-tight">
+                {volume(data.volume)}
+              </div>
               {data.volume_note ? (
-                <p className="mt-2 max-w-[32ch] text-[11px] leading-snug text-muted">{data.volume_note}</p>
+                <p className="mt-2 text-[11px] leading-snug text-muted">{data.volume_note}</p>
               ) : (
-                <div className="mt-2 text-[11.5px] text-muted">
-                  recherches par mois en {market}
+                <p className="mt-1.5 text-[11.5px] text-muted">
+                  en {market}
                   {data.change != null && (
                     <span style={{ color: data.change >= 0 ? 'var(--color-kelp)' : 'var(--color-needle)' }}>
                       {' '}· {percent(data.change)} sur 3 mois
                     </span>
                   )}
+                </p>
+              )}
+              <hr className="my-4" />
+              <h3 className="text-[12px] text-muted">Difficulté du mot-clé</h3>
+              <div className="mt-2 flex items-center gap-3">
+                <Donut value={data.difficulty} />
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium">{BAND_LABEL[band(data.difficulty)]}</div>
+                  <p className="mt-1 text-[11px] leading-snug text-muted">
+                    {data.difficulty_note ?? 'Calculée sur les profils de backlinks des dix premiers résultats.'}
+                  </p>
+                </div>
+              </div>
+            </Card>
+
+            {/* Volume par marché */}
+            <Card title="Volume par marché">
+              {markets ? (
+                <div className="space-y-1.5">
+                  <div className="readout mb-2 text-[22px] font-semibold leading-none">{volume(markets.total)}</div>
+                  {markets.markets.map((m) => (
+                    <div key={m.code} className="flex items-center gap-2.5 text-[12px]">
+                      <span className="w-[72px] shrink-0 truncate text-muted">{m.label}</span>
+                      <div className="h-[7px] flex-1 rounded-sm bg-sunk">
+                        <div
+                          className="h-full rounded-sm bg-link"
+                          style={{ width: `${((m.volume ?? 0) / maxMk) * 100}%` }}
+                        />
+                      </div>
+                      <span className="readout w-11 shrink-0 text-right">
+                        {m.unavailable ? <span className="text-muted">n/d</span> : volume(m.volume)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div>
+                  <p className="text-[12px] leading-relaxed text-muted">
+                    Sept marchés francophones, interrogés un par un. Facturé à l'appel, donc sur demande.
+                  </p>
+                  <button
+                    onClick={loadMarkets}
+                    disabled={mBusy}
+                    className="mt-3 flex items-center gap-2 rounded-md border px-3 py-1.5 text-[12.5px] hover:border-brass disabled:opacity-40"
+                  >
+                    {mBusy ? <Loader2 size={14} className="animate-spin" /> : <Globe2 size={14} />}
+                    {mBusy ? 'Mesure…' : 'Mesurer les marchés'}
+                  </button>
                 </div>
               )}
-              {/* Deux sources valent mieux qu'une quand un chiffre surprend. */}
+            </Card>
+
+            {/* Intention et tendance */}
+            <div className="flex flex-col gap-4">
+              <Card title="Intention">
+                {data.intent ? (
+                  <span
+                    className="inline-block rounded-full px-2.5 py-1 text-[12.5px] font-medium"
+                    style={{ background: 'var(--color-brass-soft)', color: 'var(--color-kelp)' }}
+                  >
+                    {INTENT_LABEL[data.intent] ?? data.intent}
+                  </span>
+                ) : (
+                  <span className="text-[13px] text-muted">—</span>
+                )}
+              </Card>
+              <Card title="Tendance" className="flex-1">
+                {data.series.length > 0 ? (
+                  <>
+                    <Trend series={data.series} peak={data.peak} />
+                    {data.peak && (
+                      <p className="mt-2 text-[11px] text-muted">
+                        sommet en {data.peak.label} à{' '}
+                        <span className="readout text-ink">{volume(data.peak.volume)}</span>
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-[13px] text-muted">—</span>
+                )}
+              </Card>
+            </div>
+
+            {/* Coûts publicitaires */}
+            <Card>
+              <h3 className="text-[12px] text-muted">CPC</h3>
+              <div className="readout mt-1 text-[26px] font-semibold leading-none">{money(data.cpc)}</div>
+              <hr className="my-4" />
+              <h3 className="text-[12px] text-muted">Densité de la concurrence</h3>
+              <div className="mt-1 text-[16px] font-medium">
+                {data.competition
+                  ? COMPETITION_LABEL[data.competition] ?? data.competition.toLowerCase()
+                  : <span className="text-muted">—</span>}
+              </div>
+              <hr className="my-4" />
               {check ? (
-                <div className="mt-3 border-t pt-2.5 text-[11.5px]">
+                <div className="text-[11.5px]">
                   <span className="text-muted">Google Ads en direct : </span>
                   <span className="readout">{volume(check.volume)}</span>
                   {check.volume !== data.volume && (
-                    <span className="ml-1 text-muted">— écart avec la mesure ci-dessus, la SERP tranche</span>
+                    <p className="mt-1 leading-snug text-muted">Écart avec la mesure ci-contre : la SERP tranche.</p>
                   )}
                 </div>
               ) : (
                 <button
                   onClick={verify}
                   disabled={cBusy}
-                  className="mt-3 flex items-center gap-1.5 text-[11.5px] text-muted underline-offset-2 hover:text-brass hover:underline disabled:opacity-40"
+                  className="flex items-center gap-1.5 text-[11.5px] text-link underline-offset-2 hover:underline disabled:opacity-40"
                   title="Interroge Google Ads en direct. Facturé 0,09 $."
                 >
                   {cBusy ? <Loader2 size={12} className="animate-spin" /> : <ShieldCheck size={12} />}
                   Recouper avec Google Ads
                 </button>
               )}
-            </div>
-            <Cell label="Difficulté" hint={data.difficulty_note}>
-              {data.difficulty == null ? (
-                <span className="text-muted">—</span>
-              ) : (
-                <span className="flex items-baseline gap-2">
-                  <Diff value={data.difficulty} />
-                  <span className="text-[12px] font-normal text-muted">{BAND_LABEL[band(data.difficulty)]}</span>
-                </span>
-              )}
-            </Cell>
-            <Cell label="Coût par clic" hint={data.competition ? `Concurrence publicitaire ${COMPETITION_LABEL[data.competition] ?? data.competition.toLowerCase()}` : null}>
-              <span className="readout">{money(data.cpc)}</span>
-            </Cell>
-            <Cell label="Intention" hint={data.peak ? `Pic en ${data.peak.label}` : null}>
-              {data.intent ? INTENT_LABEL[data.intent] ?? data.intent : <span className="text-muted">—</span>}
-            </Cell>
+            </Card>
           </div>
 
-          {data.series.length > 0 && (
-            <section className="mt-6 border bg-surface px-5 py-4">
-              <div className="mb-3 flex items-baseline justify-between">
-                <h3 className="text-[13px] font-semibold">Saisonnalité</h3>
-                {data.peak && (
-                  <span className="text-[12px] text-muted">
-                    sommet en <span className="text-ink">{data.peak.label}</span> à{' '}
-                    <span className="readout text-ink">{volume(data.peak.volume)}</span>
-                  </span>
-                )}
-              </div>
-              <Trend series={data.series} peak={data.peak} />
-            </section>
-          )}
-
-          <section className="mt-6 border bg-surface">
-            <div className="flex items-center justify-between px-5 py-3.5">
-              <div>
-                <h3 className="text-[13px] font-semibold">Autres marchés</h3>
-                <p className="mt-0.5 text-[11.5px] text-muted">
-                  Sept marchés francophones interrogés un par un. Facturé à l'appel, donc à la demande.
-                </p>
-              </div>
-              {!markets && (
-                <button
-                  onClick={loadMarkets}
-                  disabled={mBusy}
-                  className="flex items-center gap-2 border px-3 py-1.5 text-[12.5px] hover:border-brass disabled:opacity-40"
-                >
-                  {mBusy ? <Loader2 size={14} className="animate-spin" /> : <Globe2 size={14} />}
-                  {mBusy ? 'Mesure…' : 'Mesurer les marchés'}
-                </button>
-              )}
-            </div>
-            {markets && (
-              <div className="border-t">
-                {markets.markets.map((m) => (
-                  <div key={m.code} className="flex items-center gap-4 border-b px-5 py-2 last:border-b-0">
-                    <span className="w-28 text-[13px]">{m.label}</span>
-                    <div className="h-[6px] flex-1 bg-sunk">
-                      <div
-                        className="h-full bg-brass"
-                        style={{ width: `${markets.total ? ((m.volume ?? 0) / Math.max(...markets.markets.map((x) => x.volume ?? 0), 1)) * 100 : 0}%` }}
-                      />
-                    </div>
-                    <span className="readout w-20 text-right text-[13px]">
-                      {m.unavailable ? <span className="text-muted">n/d</span> : volume(m.volume)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
           {ideas && (ideas.variants.length > 0 || ideas.questions.length > 0) && (
-            <div className="mt-6 grid gap-6 lg:grid-cols-2">
-              <IdeaList title="Variantes" rows={ideas.variants.slice(0, 12)} total={ideas.variants.length} />
-              <IdeaList title="Questions" rows={ideas.questions.slice(0, 12)} total={ideas.questions.length} />
+            <div className="mt-4 grid gap-4 lg:grid-cols-2">
+              <IdeaList title="Variantes de mots-clés" rows={ideas.variants.slice(0, 10)} total={ideas.variants.length} />
+              <IdeaList title="Questions" rows={ideas.questions.slice(0, 10)} total={ideas.questions.length} />
             </div>
           )}
 
           {serp && serp.length > 0 && (
-            <section className="mt-6 border bg-surface">
-              <div className="px-5 py-3.5">
-                <h3 className="text-[13px] font-semibold">Ce que Google affiche</h3>
-                <p className="mt-0.5 max-w-[64ch] text-[11.5px] leading-snug text-muted">
-                  La seule preuve de ce que veut dire une requête. Si ces pages ne parlent pas de votre métier, le
-                  volume ne vous appartient pas.
+            <section className="card mt-4">
+              <div className="p-4">
+                <h3 className="text-[13px] font-semibold">Analyse de la SERP</h3>
+                <p className="mt-1 max-w-[70ch] text-[11.5px] leading-snug text-muted">
+                  La seule preuve de ce que veut dire une requête. Si ces pages ne parlent pas de votre métier,
+                  le volume ne vous appartient pas.
                 </p>
               </div>
               <ol className="border-t">
                 {serp.map((s) => (
-                  <li key={s.rank} className="flex gap-3 border-b px-5 py-2.5 last:border-b-0">
+                  <li key={s.rank} className="flex gap-3 border-b px-4 py-2.5 last:border-b-0">
                     <span className="readout w-5 shrink-0 pt-0.5 text-[12px] text-muted">{s.rank}</span>
                     <div className="min-w-0">
                       <a
                         href={s.url}
                         target="_blank"
                         rel="noreferrer noopener"
-                        className="inline-flex items-start gap-1 text-[13.5px] hover:text-brass"
+                        className="inline-flex items-start gap-1 text-[13.5px] text-link hover:underline"
                       >
                         <span className="truncate">{s.title || s.url}</span>
                         <ExternalLink size={12} className="mt-1 shrink-0 opacity-50" />
@@ -264,21 +308,28 @@ export default function KeywordOverview() {
 
 function IdeaList({ title, rows, total }: { title: string; rows: Idea[]; total: number }) {
   return (
-    <section className="border bg-surface">
-      <div className="flex items-baseline justify-between px-5 py-3.5">
+    <section className="card">
+      <div className="flex items-baseline justify-between p-4">
         <h3 className="text-[13px] font-semibold">{title}</h3>
         <span className="text-[11.5px] text-muted">{total} trouvées</span>
       </div>
       {rows.length === 0 ? (
-        <p className="border-t px-5 py-4 text-[12.5px] text-muted">Aucune pour ce mot-clé.</p>
+        <p className="border-t px-4 py-4 text-[12.5px] text-muted">Aucune pour ce mot-clé.</p>
       ) : (
         <table className="w-full border-t text-[13px]">
+          <thead>
+            <tr className="border-b text-left text-[11px] text-muted">
+              <th className="px-4 py-2 font-medium">Mot-clé</th>
+              <th className="w-20 py-2 pr-3 text-right font-medium">Volume</th>
+              <th className="w-16 py-2 pr-4 text-right font-medium">KD</th>
+            </tr>
+          </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.keyword} className="border-b last:border-b-0">
-                <td className="max-w-0 truncate px-5 py-2">{r.keyword}</td>
-                <td className="readout w-20 py-2 pr-3 text-right">{volume(r.volume)}</td>
-                <td className="w-16 py-2 pr-5 text-right">
+                <td className="max-w-0 truncate px-4 py-2">{r.keyword}</td>
+                <td className="readout py-2 pr-3 text-right">{volume(r.volume)}</td>
+                <td className="py-2 pr-4 text-right">
                   <Diff value={r.difficulty} />
                 </td>
               </tr>

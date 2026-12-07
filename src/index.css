@@ -4,37 +4,39 @@
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'Inter', -apple-system, sans-serif;
 
-  /* Un instrument de mesure : encre profonde, laiton, aiguille oxyde. */
-  --color-paper: #f1f4f3;
+  /* Registre des outils SEO du marche : fond gris clair, cartes blanches
+     arrondies, vert pour l'action, bleu pour les liens. */
+  --color-paper: #f5f6f7;
   --color-surface: #ffffff;
-  --color-sunk: #e7ecea;
-  --color-ink: #0b1b20;
-  --color-muted: #56696e;
-  --color-rule: #d2dbd9;
-  --color-hull: #0f2b33;
-  --color-hull-2: #163c46;
-  --color-brass: #a9761c;
-  --color-brass-soft: #f3e7cd;
-  --color-kelp: #2a7355;
-  --color-amber: #bf821b;
-  --color-needle: #b03a28;
+  --color-sunk: #eef0f2;
+  --color-ink: #222527;
+  --color-muted: #6c757d;
+  --color-rule: #e4e6e8;
+  --color-hull: #ffffff;
+  --color-hull-2: #eef0f2;
+  --color-brass: #0d9f6e;
+  --color-brass-soft: #e6f6f0;
+  --color-link: #0b6bcb;
+  --color-kelp: #14a065;
+  --color-amber: #ff9f1c;
+  --color-needle: #e5484d;
 }
 
 :root {
   color-scheme: light;
 }
 
-/* Tailwind 4 lit les variables du bloc @theme ; en sombre on redefinit
-   les memes noms au niveau racine. */
 html[data-theme='dark'] {
   color-scheme: dark;
-  --color-paper: #081418;
-  --color-surface: #0e2228;
-  --color-sunk: #0a1a1f;
-  --color-ink: #e3ebe9;
-  --color-muted: #879ca0;
-  --color-rule: #1c3b43;
-  --color-brass-soft: #2a2415;
+  --color-paper: #15171a;
+  --color-surface: #1c1f23;
+  --color-sunk: #24282d;
+  --color-ink: #e8eaec;
+  --color-muted: #949a9f;
+  --color-rule: #2d3238;
+  --color-hull: #1c1f23;
+  --color-hull-2: #24282d;
+  --color-brass-soft: #10322a;
 }
 
 * {
@@ -49,17 +51,23 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Les chiffres s'alignent en colonne sans changer de famille : une
-   chasse fixe signalerait un parti pris typographique. */
+/* Les chiffres s'alignent en colonne sans changer de famille. */
 .readout {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1, 'cv05' 1;
 }
 
+/* Carte : l'unite de base de l'interface. */
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+}
+
 :focus-visible {
   outline: 2px solid var(--color-brass);
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {

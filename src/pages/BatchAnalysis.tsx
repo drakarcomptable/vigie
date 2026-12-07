@@ -56,7 +56,7 @@ export default function BatchAnalysis() {
           res && (
             <button
               onClick={exportXlsx}
-              className="flex items-center gap-2 border px-3 py-1.5 text-[12.5px] hover:border-brass"
+              className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-[12.5px] hover:border-brass"
             >
               <Download size={14} /> Exporter en Excel
             </button>
@@ -89,12 +89,12 @@ export default function BatchAnalysis() {
             <span>{res.cost.toFixed(4)} $ consommés</span>
           </div>
           {res.measured === 0 && (
-            <p className="mb-4 max-w-[64ch] border-l-2 bg-surface px-4 py-3 text-[13px] leading-relaxed" style={{ borderLeftColor: 'var(--color-amber)' }}>
+            <p className="mb-4 max-w-[64ch] rounded-md border border-l-2 bg-surface px-4 py-3 text-[13px] leading-relaxed" style={{ borderLeftColor: 'var(--color-amber)' }}>
               Aucun de ces mots-clés n'atteint le seuil de mesure de Google Ads. Ils gardent une valeur en longue
               traîne dans un texte, mais ne justifient pas une page à eux seuls.
             </p>
           )}
-          <table className="w-full border bg-surface text-[13px]">
+          <table className="card w-full overflow-hidden text-[13px]">
             <thead>
               <tr className="border-b text-left text-[11px] text-muted">
                 <th className="px-4 py-2 font-medium">Mot-clé</th>

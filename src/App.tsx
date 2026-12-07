@@ -48,10 +48,10 @@ export default function App() {
   return (
     <div className="flex h-screen overflow-hidden bg-paper text-ink">
       {/* Rail : la coque du navire, toujours sombre, quel que soit le theme. */}
-      <nav className="flex w-[78px] shrink-0 flex-col items-center gap-0.5 border-r border-black/25 bg-hull py-3" aria-label="Sections">
+      <nav className="flex w-[76px] shrink-0 flex-col items-center gap-0.5 border-r bg-hull py-3" aria-label="Sections">
         <button
           onClick={() => go('mots-cles')}
-          className="mb-3 grid h-9 w-9 place-items-center rounded-sm text-brass-soft"
+          className="mb-3 grid h-9 w-9 place-items-center rounded-md text-brass"
           title="Vigie — accueil"
         >
           <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden fill="none">
@@ -73,8 +73,8 @@ export default function App() {
                 if (first) go(first.id);
               }}
               aria-current={on ? 'page' : undefined}
-              className={`flex w-[68px] flex-col items-center gap-1 rounded-sm px-1 py-2 text-[10px] leading-[1.15] transition-colors ${
-                on ? 'bg-hull-2 text-brass-soft' : 'text-[#7fa0a8] hover:text-brass-soft'
+              className={`flex w-[64px] flex-col items-center gap-1 rounded-md px-1 py-2 text-[10px] leading-[1.15] transition-colors ${
+                on ? 'bg-sunk font-medium text-ink' : 'text-muted hover:bg-sunk hover:text-ink'
               }`}
             >
               <Icon size={17} strokeWidth={1.7} />
@@ -109,7 +109,7 @@ export default function App() {
                     key={it.id}
                     onClick={() => go(it.id)}
                     aria-current={on ? 'page' : undefined}
-                    className={`flex w-full items-center gap-2 py-[6px] pl-4 pr-3 text-left text-[13px] transition-colors ${
+                    className={`mx-2 flex w-[calc(100%-1rem)] items-center gap-2 rounded-md py-[6px] pl-3 pr-2.5 text-left text-[13px] transition-colors ${
                       on ? 'bg-sunk font-medium text-ink' : 'text-muted hover:bg-sunk hover:text-ink'
                     }`}
                   >

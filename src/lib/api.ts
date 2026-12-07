@@ -22,6 +22,8 @@ export type Overview = {
   intent: string | null;
   source: 'labs';
   months: number;
+  ai_volume: number | null;
+  ai_note: string | null;
   series: { label: string; volume: number }[];
   peak: { label: string; volume: number } | null;
   change: number | null;

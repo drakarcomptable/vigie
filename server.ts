@@ -117,9 +117,15 @@ app.post('/api/keyword/overview', async (req, res) => {
   const probe = sanitize(keyword);
 
   try {
-    const { task, cost } = await dfs('dataforseo_labs/google/keyword_overview/live', [
-      { keywords: [probe], location_code, language_code },
+    /* Deux mesures en parallele : Google et les assistants IA. */
+    const [labs, ai] = await Promise.all([
+      dfs('dataforseo_labs/google/keyword_overview/live', [{ keywords: [probe], location_code, language_code }]),
+      dfs('ai_optimization/ai_keyword_data/keywords_search_volume/live', [
+        { keywords: [probe], location_code, language_code },
+      ]).catch(() => null),
     ]);
+    const { task, cost } = labs;
+    const aiItem = ai?.task.result?.[0]?.items?.[0] ?? null;
     const item = task.result?.[0]?.items?.[0] ?? null;
     const ki = item?.keyword_info ?? {};
     const props = item?.keyword_properties ?? {};
@@ -147,8 +153,14 @@ app.post('/api/keyword/overview', async (req, res) => {
           : null,
       intent: intent.main_intent ?? null,
       months: (ki.monthly_searches ?? []).length,
+      /* Volume dans les assistants IA. DataForSEO l'agrege : il ne se
+         ventile pas par moteur, et on ne pretend pas le contraire. */
+      ai_volume: aiItem?.ai_search_volume ?? null,
+      ai_note: aiItem
+        ? null
+        : "Pas de volume IA mesure pour ce mot-cle.",
       ...t,
-      cost,
+      cost: Number((cost + (ai?.cost ?? 0)).toFixed(5)),
     });
   } catch (e) {
     const err = e as DfsError;

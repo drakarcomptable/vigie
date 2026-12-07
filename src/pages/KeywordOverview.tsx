@@ -3,6 +3,7 @@ import { Globe2, ExternalLink, Loader2, ShieldCheck } from 'lucide-react';
 import { api, LOCATIONS, type Overview, type Idea, type SerpItem, type Market } from '../lib/api';
 import { volume, money, percent, BAND_LABEL, band, BAND_COLOR, INTENT_LABEL, COMPETITION_LABEL } from '../lib/format';
 import { PageHead, SearchBar, ErrorNote, Diff, Trend } from '../components/Bits';
+import { GoogleMark, AiStack } from '../components/Engines';
 
 /** Jauge circulaire : la difficulte se lit avant d'etre lue. */
 function Donut({ value }: { value: number | null }) {
@@ -161,40 +162,66 @@ export default function KeywordOverview() {
               </div>
             </Card>
 
-            {/* Volume par marché */}
-            <Card title="Volume par marché">
+            {/* Volume par moteur, puis par marché */}
+            <Card title="Volume par moteur">
+              {(() => {
+                const g = data.volume ?? 0;
+                const a = data.ai_volume ?? 0;
+                const top = Math.max(g, a, 1);
+                const share = g > 0 && data.ai_volume != null ? (a / g) * 100 : null;
+                return (
+                  <div>
+                    <div className="flex items-center gap-2.5 text-[12.5px]">
+                      <GoogleMark size={15} />
+                      <span className="w-[86px] shrink-0 text-muted">Google</span>
+                      <div className="h-[7px] flex-1 rounded-sm bg-sunk">
+                        <div className="h-full rounded-sm bg-link" style={{ width: `${(g / top) * 100}%` }} />
+                      </div>
+                      <span className="readout w-12 shrink-0 text-right">{volume(data.volume)}</span>
+                    </div>
+                    <div className="mt-2.5 flex items-center gap-2.5 text-[12.5px]">
+                      <AiStack size={13} />
+                      <span className="w-[86px] shrink-0 text-muted">Assistants IA</span>
+                      <div className="h-[7px] flex-1 rounded-sm bg-sunk">
+                        <div className="h-full rounded-sm bg-brass" style={{ width: `${(a / top) * 100}%` }} />
+                      </div>
+                      <span className="readout w-12 shrink-0 text-right">{volume(data.ai_volume)}</span>
+                    </div>
+                    <p className="mt-2.5 text-[11px] leading-snug text-muted">
+                      {data.ai_note
+                        ? data.ai_note
+                        : share != null
+                          ? `L'IA pèse ${share.toFixed(1)} % de la demande Google sur ce mot-clé. Volume agrégé sur les quatre assistants, non ventilé par moteur.`
+                          : 'Volume agrégé sur les quatre assistants, non ventilé par moteur.'}
+                    </p>
+                  </div>
+                );
+              })()}
+              <hr className="my-4" />
+              <h3 className="mb-2 text-[12px] text-muted">Volume par marché</h3>
               {markets ? (
                 <div className="space-y-1.5">
-                  <div className="readout mb-2 text-[22px] font-semibold leading-none">{volume(markets.total)}</div>
-                  {markets.markets.map((m) => (
+                  {markets.markets.slice(0, 5).map((m) => (
                     <div key={m.code} className="flex items-center gap-2.5 text-[12px]">
-                      <span className="w-[72px] shrink-0 truncate text-muted">{m.label}</span>
-                      <div className="h-[7px] flex-1 rounded-sm bg-sunk">
-                        <div
-                          className="h-full rounded-sm bg-link"
-                          style={{ width: `${((m.volume ?? 0) / maxMk) * 100}%` }}
-                        />
+                      <span className="w-[86px] shrink-0 truncate text-muted">{m.label}</span>
+                      <div className="h-[6px] flex-1 rounded-sm bg-sunk">
+                        <div className="h-full rounded-sm bg-link" style={{ width: `${((m.volume ?? 0) / maxMk) * 100}%` }} />
                       </div>
-                      <span className="readout w-11 shrink-0 text-right">
+                      <span className="readout w-12 shrink-0 text-right">
                         {m.unavailable ? <span className="text-muted">n/d</span> : volume(m.volume)}
                       </span>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div>
-                  <p className="text-[12px] leading-relaxed text-muted">
-                    Sept marchés francophones, interrogés un par un. Facturé à l'appel, donc sur demande.
-                  </p>
-                  <button
-                    onClick={loadMarkets}
-                    disabled={mBusy}
-                    className="mt-3 flex items-center gap-2 rounded-md border px-3 py-1.5 text-[12.5px] hover:border-brass disabled:opacity-40"
-                  >
-                    {mBusy ? <Loader2 size={14} className="animate-spin" /> : <Globe2 size={14} />}
-                    {mBusy ? 'Mesure…' : 'Mesurer les marchés'}
-                  </button>
-                </div>
+                <button
+                  onClick={loadMarkets}
+                  disabled={mBusy}
+                  className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-[12.5px] hover:border-brass disabled:opacity-40"
+                >
+                  {mBusy ? <Loader2 size={14} className="animate-spin" /> : <Globe2 size={14} />}
+                  {mBusy ? 'Mesure…' : 'Mesurer sept marchés'}
+                </button>
               )}
             </Card>
 

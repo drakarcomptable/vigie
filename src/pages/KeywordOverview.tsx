@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Globe2, ExternalLink, Loader2, ShieldCheck } from 'lucide-react';
 import { api, LOCATIONS, type Overview, type Idea, type SerpItem, type Market } from '../lib/api';
 import { volume, money, percent, BAND_LABEL, band, BAND_COLOR, INTENT_LABEL, COMPETITION_LABEL } from '../lib/format';
-import { PageHead, SearchBar, ErrorNote, Diff, Trend } from '../components/Bits';
+import { PageHead, SearchBar, ErrorNote, Diff, Trend, Skeleton } from '../components/Bits';
+import { useCountUp, useReveal } from '../lib/motion';
 import { GoogleMark, AiStack } from '../components/Engines';
 
 /** Jauge circulaire : la difficulte se lit avant d'etre lue. */
@@ -10,6 +11,8 @@ function Donut({ value }: { value: number | null }) {
   const r = 26;
   const c = 2 * Math.PI * r;
   const pct = value ?? 0;
+  const filled = useReveal(value);
+  const shown = useCountUp(value, 760);
   const color = value == null ? 'var(--color-rule)' : BAND_COLOR[band(value)];
   return (
     <div className="relative grid h-[68px] w-[68px] shrink-0 place-items-center">
@@ -18,12 +21,13 @@ function Donut({ value }: { value: number | null }) {
         {value != null && (
           <circle
             cx="34" cy="34" r={r} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round"
-            strokeDasharray={`${(pct / 100) * c} ${c}`}
+            strokeDasharray={`${filled ? (pct / 100) * c : 0} ${c}`}
+            style={{ transition: 'stroke-dasharray 760ms cubic-bezier(.22,.8,.3,1)' }}
           />
         )}
       </svg>
       <span className="readout absolute text-[17px] font-semibold">
-        {value == null ? <span className="text-muted">—</span> : `${value}%`}
+        {value == null ? <span className="text-muted">—</span> : `${shown ?? 0}%`}
       </span>
     </div>
   );
@@ -97,6 +101,10 @@ export default function KeywordOverview() {
   }
 
   const maxMk = markets ? Math.max(...markets.markets.map((m) => m.volume ?? 0), 1) : 1;
+  /* Les chiffres montent jusqu'a leur valeur, les barres poussent. */
+  const shownVol = useCountUp(data?.volume ?? null, 760);
+  const shownAi = useCountUp(data?.ai_volume ?? null, 760);
+  const grown = useReveal(data?.keyword);
 
   return (
     <div className="pb-16">
@@ -106,6 +114,8 @@ export default function KeywordOverview() {
       />
       <SearchBar value={kw} onChange={setKw} loc={loc} onLoc={setLoc} onSubmit={run} busy={busy} />
       {err && <ErrorNote message={err} />}
+
+      {busy && <Skeleton />}
 
       {!data && !busy && !err && (
         <div className="mx-7 card px-6 py-10">
@@ -135,7 +145,7 @@ export default function KeywordOverview() {
             <Card>
               <h3 className="text-[12px] text-muted">Volume</h3>
               <div className="readout mt-1 text-[30px] font-semibold leading-none tracking-tight">
-                {volume(data.volume)}
+                {volume(data.volume == null ? null : shownVol)}
               </div>
               {data.volume_note ? (
                 <p className="mt-2 text-[11px] leading-snug text-muted">{data.volume_note}</p>
@@ -175,7 +185,10 @@ export default function KeywordOverview() {
                       <GoogleMark size={15} />
                       <span className="w-[86px] shrink-0 text-muted">Google</span>
                       <div className="h-[7px] flex-1 rounded-sm bg-sunk">
-                        <div className="h-full rounded-sm bg-link" style={{ width: `${(g / top) * 100}%` }} />
+                        <div
+                          className="h-full rounded-sm bg-link"
+                          style={{ width: grown ? `${(g / top) * 100}%` : '0%', transition: 'width 700ms cubic-bezier(.22,.8,.3,1)' }}
+                        />
                       </div>
                       <span className="readout w-12 shrink-0 text-right">{volume(data.volume)}</span>
                     </div>
@@ -183,9 +196,14 @@ export default function KeywordOverview() {
                       <AiStack size={13} />
                       <span className="w-[86px] shrink-0 text-muted">Assistants IA</span>
                       <div className="h-[7px] flex-1 rounded-sm bg-sunk">
-                        <div className="h-full rounded-sm bg-brass" style={{ width: `${(a / top) * 100}%` }} />
+                        <div
+                          className="h-full rounded-sm bg-brass"
+                          style={{ width: grown ? `${(a / top) * 100}%` : '0%', transition: 'width 700ms cubic-bezier(.22,.8,.3,1)', transitionDelay: '110ms' }}
+                        />
                       </div>
-                      <span className="readout w-12 shrink-0 text-right">{volume(data.ai_volume)}</span>
+                      <span className="readout w-12 shrink-0 text-right">
+                        {volume(data.ai_volume == null ? null : shownAi)}
+                      </span>
                     </div>
                     <p className="mt-2.5 text-[11px] leading-snug text-muted">
                       {data.ai_note
@@ -205,7 +223,10 @@ export default function KeywordOverview() {
                     <div key={m.code} className="flex items-center gap-2.5 text-[12px]">
                       <span className="w-[86px] shrink-0 truncate text-muted">{m.label}</span>
                       <div className="h-[6px] flex-1 rounded-sm bg-sunk">
-                        <div className="h-full rounded-sm bg-link" style={{ width: `${((m.volume ?? 0) / maxMk) * 100}%` }} />
+                        <div
+                          className="h-full rounded-sm bg-link"
+                          style={{ width: `${((m.volume ?? 0) / maxMk) * 100}%`, transition: 'width 620ms cubic-bezier(.22,.8,.3,1)' }}
+                        />
                       </div>
                       <span className="readout w-12 shrink-0 text-right">
                         {m.unavailable ? <span className="text-muted">n/d</span> : volume(m.volume)}

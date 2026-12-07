@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { useReveal } from '../lib/motion';
 import { Search, TriangleAlert, Loader2 } from 'lucide-react';
 import { LOCATIONS } from '../lib/api';
 import { band, BAND_COLOR, BAND_LABEL, volume as fmtVol } from '../lib/format';
@@ -103,6 +104,7 @@ export function Diff({ value, note }: { value: number | null; note?: string | nu
 
 export function Trend({ series, peak }: { series: { label: string; volume: number }[]; peak: { label: string } | null }) {
   const [hover, setHover] = useState<number | null>(null);
+  const grown = useReveal(series);
   if (!series.length) return null;
   const max = Math.max(...series.map((s) => s.volume), 1);
   const shown = hover != null ? series[hover] : null;
@@ -123,10 +125,12 @@ export function Trend({ series, peak }: { series: { label: string; volume: numbe
               aria-label={`${s.label} : ${fmtVol(s.volume)}`}
             >
               <span
-                className="absolute bottom-0 w-full transition-[height]"
+                className="absolute bottom-0 w-full rounded-t-[1px]"
                 style={{
-                  height: `${Math.max((s.volume / max) * 100, 2)}%`,
+                  height: grown ? `${Math.max((s.volume / max) * 100, 2)}%` : '0%',
                   background: isPeak || hover === i ? 'var(--color-brass)' : 'var(--color-rule)',
+                  transition: 'height 520ms cubic-bezier(.22,.8,.3,1), background 160ms',
+                  transitionDelay: `${Math.min(i * 22, 400)}ms`,
                 }}
               />
             </button>
@@ -143,3 +147,27 @@ export function Trend({ series, peak }: { series: { label: string; volume: numbe
 }
 
 export { BAND_LABEL, band };
+
+/** Ossature affichee pendant la mesure : la page garde sa forme. */
+export function Skeleton() {
+  return (
+    <div className="grid gap-4 px-7 lg:grid-cols-4" aria-busy="true" aria-label="Mesure en cours">
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="card p-4">
+          <div className="h-3 w-20 rounded bg-sunk" />
+          <div className="mt-3 h-7 w-28 rounded bg-sunk" />
+          <div className="mt-4 space-y-2">
+            <div className="h-2.5 w-full rounded bg-sunk" />
+            <div className="h-2.5 w-4/5 rounded bg-sunk" />
+            <div className="h-2.5 w-2/3 rounded bg-sunk" />
+          </div>
+          <style>{`@keyframes vigie-pulse{0%,100%{opacity:1}50%{opacity:.45}}`}</style>
+        </div>
+      ))}
+      <style>{`
+        [aria-busy="true"] .bg-sunk { animation: vigie-pulse 1.4s ease-in-out infinite; }
+        @media (prefers-reduced-motion: reduce) { [aria-busy="true"] .bg-sunk { animation: none; } }
+      `}</style>
+    </div>
+  );
+}

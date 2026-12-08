@@ -9,7 +9,7 @@ export function PageHead({ title, sub, right }: { title: string; sub?: string; r
     <div className="flex items-end justify-between gap-6 border-b px-7 py-4">
       <div>
         <h1 className="text-[19px] font-semibold tracking-tight">{title}</h1>
-        {sub && <p className="mt-0.5 max-w-[62ch] text-[13px] leading-relaxed text-muted">{sub}</p>}
+        {sub && <p className="mt-0.5 max-w-[62ch] text-[14px] leading-relaxed text-muted">{sub}</p>}
       </div>
       {right}
     </div>
@@ -25,6 +25,7 @@ export function SearchBar({
   busy,
   placeholder = 'Un mot-clé…',
   multiline,
+  hideLoc,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -34,6 +35,7 @@ export function SearchBar({
   busy?: boolean;
   placeholder?: string;
   multiline?: boolean;
+  hideLoc?: boolean;
 }) {
   const Field = multiline ? 'textarea' : 'input';
   return (
@@ -46,15 +48,15 @@ export function SearchBar({
         onKeyDown={(e: any) => {
           if (!multiline && e.key === 'Enter') onSubmit();
         }}
-        className={`flex-1 rounded-md border bg-surface px-3 text-[14px] outline-none placeholder:text-muted focus:border-brass ${
-          multiline ? 'py-2 leading-relaxed' : 'h-10'
+        className={`flex-1 rounded-md border bg-surface px-3 text-[15px] outline-none placeholder:text-muted focus:border-brass ${
+          multiline ? 'py-2 leading-relaxed' : 'h-11'
         }`}
       />
       <div className={multiline ? 'flex flex-col gap-2' : 'flex gap-2'}>
-        <select
+        {!hideLoc && <select
           value={loc}
           onChange={(e) => onLoc(Number(e.target.value))}
-          className="h-10 rounded-md border bg-surface px-2.5 text-[13px] outline-none focus:border-brass"
+          className="h-11 rounded-md border bg-surface px-2.5 text-[13px] outline-none focus:border-brass"
           aria-label="Marché"
         >
           {LOCATIONS.map((l) => (
@@ -62,11 +64,11 @@ export function SearchBar({
               {l.label}
             </option>
           ))}
-        </select>
+        </select>}
         <button
           onClick={onSubmit}
           disabled={busy || !value.trim()}
-          className="flex h-10 items-center justify-center gap-2 rounded-md bg-brass px-5 text-[13px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+          className="flex h-11 items-center justify-center gap-2 rounded-md bg-brass px-5 text-[14px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
         >
           {busy ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />}
           {busy ? 'Mesure…' : 'Mesurer'}
@@ -80,7 +82,7 @@ export function ErrorNote({ message }: { message: string }) {
   return (
     <div className="mx-7 mb-5 flex items-start gap-2.5 rounded-md border border-l-2 bg-surface px-4 py-3" style={{ borderLeftColor: 'var(--color-needle)' }}>
       <TriangleAlert size={16} style={{ color: 'var(--color-needle)' }} className="mt-px shrink-0" />
-      <p className="text-[13px] leading-relaxed">{message}</p>
+      <p className="text-[14px] leading-relaxed">{message}</p>
     </div>
   );
 }

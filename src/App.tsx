@@ -87,7 +87,7 @@ export default function App() {
       {/* Menu de section */}
       <aside className="flex w-[232px] shrink-0 flex-col border-r bg-surface" aria-label={rail.label}>
         <div className="flex h-[52px] items-center justify-between border-b px-4">
-          <span className="text-[13px] font-semibold tracking-tight">{rail.label}</span>
+          <span className="text-[14px] font-semibold tracking-tight">{rail.label}</span>
           <button
             onClick={() => setDark(!dark)}
             className="grid h-7 w-7 place-items-center rounded-sm text-muted hover:text-ink"
@@ -100,7 +100,7 @@ export default function App() {
           {rail.groups.map((g, i) => (
             <div key={i} className="mb-1">
               {g.title && (
-                <div className="px-4 pb-1 pt-3 text-[11px] font-medium text-muted">{g.title}</div>
+                <div className="px-4 pb-1 pt-3 text-[12px] font-medium text-muted">{g.title}</div>
               )}
               {g.items.map((it) => {
                 const on = it.id === route;
@@ -109,7 +109,7 @@ export default function App() {
                     key={it.id}
                     onClick={() => go(it.id)}
                     aria-current={on ? 'page' : undefined}
-                    className={`mx-2 flex w-[calc(100%-1rem)] items-center gap-2 rounded-md py-[6px] pl-3 pr-2.5 text-left text-[13px] transition-colors ${
+                    className={`mx-2 flex w-[calc(100%-1rem)] items-center gap-2 rounded-md py-[6px] pl-3 pr-2.5 text-left text-[13.5px] transition-colors ${
                       on ? 'bg-sunk font-medium text-ink' : 'text-muted hover:bg-sunk hover:text-ink'
                     }`}
                   >

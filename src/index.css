@@ -87,3 +87,11 @@ body {
   background: var(--color-rule);
   border-radius: 6px;
 }
+
+/* Export PDF : on imprime la mesure, pas la navigation. */
+@media print {
+  nav, aside, .print\:hidden { display: none !important; }
+  body { background: #fff; }
+  .card { break-inside: avoid; border-color: #d8dbde; }
+  main { overflow: visible !important; }
+}

@@ -158,6 +158,8 @@ app.post('/api/keyword/overview', async (req, res) => {
           ? "Sous le seuil de calcul de DataForSEO. Non estimee : une valeur inventee serait pire qu'une case vide."
           : null,
       intent: intent.main_intent ?? null,
+      /* La tendance vient de l'API, plus fiable que celle qu'on calculait. */
+      trend: ki.search_volume_trend ?? null,
       months: (ki.monthly_searches ?? []).length,
       /* Volume dans les assistants IA. DataForSEO l'agrege : il ne se
          ventile pas par moteur, et on ne pretend pas le contraire. */
@@ -242,10 +244,11 @@ app.post('/api/keyword/serp', async (req, res) => {
   const keyword = String(req.body?.keyword ?? '').trim();
   const location_code = Number(req.body?.location_code) || 2250;
   const language_code = String(req.body?.language_code ?? 'fr');
+  const device = req.body?.device === 'mobile' ? 'mobile' : 'desktop';
   if (!keyword) return res.status(400).json({ error: 'Entrez un mot-cle.' });
   try {
     const { task, cost } = await dfs('serp/google/organic/live/advanced', [
-      { keyword, location_code, language_code, device: 'desktop', depth: 10 },
+      { keyword, location_code, language_code, device, depth: 10 },
     ]);
     const r = task.result?.[0] ?? {};
     const items = (r.items ?? [])

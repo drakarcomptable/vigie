@@ -26,6 +26,7 @@ export type Overview = {
   ai_note: string | null;
   clickstream_volume: number | null;
   clickstream_gender: { female: number | null; male: number | null } | null;
+  trend: { monthly: number | null; quarterly: number | null; yearly: number | null } | null;
   series: { label: string; volume: number }[];
   peak: { label: string; volume: number } | null;
   change: number | null;
@@ -61,8 +62,10 @@ export const api = {
       '/api/keyword/ideas',
       { keyword, ...l },
     ),
-  serp: (keyword: string, l: Loc) =>
-    post<{ items: SerpItem[]; results_count: number | null; cost: number }>('/api/keyword/serp', { keyword, ...l }),
+  serp: (keyword: string, l: Loc, device: 'desktop' | 'mobile' = 'desktop') =>
+    post<{ items: SerpItem[]; results_count: number | null; cost: number }>('/api/keyword/serp', {
+      keyword, ...l, device,
+    }),
   batch: (keywords: string[], l: Loc) =>
     post<{ rows: BatchRow[]; requested: number; measured: number; cost: number }>('/api/keyword/batch', {
       keywords,

@@ -72,9 +72,9 @@ function Row({
 
 /** Passer a l'Explorateur sans perdre ce qu'on regardait : le mot-cle
     voyage, et la mesure en cours est mise de cote pour le retour. */
-function goExplore(keyword: string) {
+function goExplore(keyword: string, questions = false) {
   try {
-    sessionStorage.setItem('vigie-explore', keyword);
+    sessionStorage.setItem('vigie-explore', JSON.stringify({ keyword, questions }));
   } catch {}
   window.location.hash = '/explorateur';
 }
@@ -351,7 +351,7 @@ export default function KeywordOverview() {
                 ].slice(0, 10)}
                 count={(qs?.total ?? 0) + (serp?.paa.length ?? 0)}
                 total={qs?.total_volume ?? 0}
-                onAll={() => goExplore(data.keyword)}
+                onAll={() => goExplore(data.keyword, true)}
               />
               <Strategy rows={ideas.variants} seed={data.keyword}
                         onAll={() => goExplore(data.keyword)} />

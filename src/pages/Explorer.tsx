@@ -104,6 +104,7 @@ export default function Explorer() {
   const [err, setErr] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [seed, setSeed] = useState('');
+  const [incomplete, setIncomplete] = useState<string[] | null>(null);
 
   const [vol, setVol] = useState<[number, number] | null>(null);
   const [volFrom, setVolFrom] = useState(''); const [volTo, setVolTo] = useState('');
@@ -123,20 +124,29 @@ export default function Explorer() {
       const pending = sessionStorage.getItem('vigie-explore');
       if (!pending) return;
       sessionStorage.removeItem('vigie-explore');
-      setKw(pending);
-      setTimeout(() => runWith(pending, 'related'), 0);
+      /* Une version precedente deposait le mot-cle nu : un onglet reste
+         ouvert depuis hier ne doit pas faire trebucher la lecture. */
+      const { keyword, questions } = pending.startsWith('{')
+        ? JSON.parse(pending)
+        : { keyword: pending, questions: false };
+      setKw(keyword);
+      setOnlyQuestions(Boolean(questions));
+      setTimeout(() => runWith(keyword, 'related', Boolean(questions)), 0);
     } catch {}
   }, []);
 
   async function run(m: Mode = mode) {
-    return runWith(kw.trim(), m);
+    return runWith(kw.trim(), m, onlyQuestions);
   }
 
-  async function runWith(q: string, m: Mode = mode) {
+  /* L'onglet Questions ne tamise pas la liste large : il interroge le
+     recolteur dedie, qui filtre cote serveur sur les mots interrogatifs. */
+  async function runWith(q: string, m: Mode = mode, questions = onlyQuestions) {
     if (!q) return;
     setBusy(true); setErr(null); setRows(null); setWord(null);
     try {
-      const res = await fetch('/api/keywords/magic', {
+      const path = questions ? '/api/keyword/questions' : '/api/keywords/magic';
+      const res = await fetch(path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ keyword: q, location_code: loc, language_code: lang, mode: m }),
@@ -144,6 +154,7 @@ export default function Explorer() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || `Erreur ${res.status}`);
       setRows(json.rows);
+      setIncomplete(json.incomplete ?? null);
       setSeed(q);
     } catch (e) {
       setErr((e as Error).message);
@@ -154,7 +165,6 @@ export default function Explorer() {
 
   const shown = useMemo(() => {
     let r = rows ?? [];
-    if (onlyQuestions) r = r.filter((x) => QUESTION.test(x.keyword));
     const vMin = volFrom ? +volFrom : vol?.[0];
     const vMax = volTo ? +volTo : vol?.[1];
     if (vMin != null) r = r.filter((x) => (x.volume ?? 0) >= vMin);
@@ -174,7 +184,7 @@ export default function Explorer() {
     if (wordsTo) r = r.filter((x) => x.keyword.split(/\s+/).length <= +wordsTo);
     if (word) r = r.filter((x) => x.keyword.split(/\s+/).includes(word));
     return [...r].sort((a, b) => (b.volume ?? -1) - (a.volume ?? -1));
-  }, [rows, onlyQuestions, vol, volFrom, volTo, kd, kdFrom, kdTo, intents, cpcFrom, cpcTo, include, exclude, wordsFrom, wordsTo, word]);
+  }, [rows, vol, volFrom, volTo, kd, kdFrom, kdTo, intents, cpcFrom, cpcTo, include, exclude, wordsFrom, wordsTo, word]);
 
   const totalVol = shown.reduce((n, r) => n + (r.volume ?? 0), 0);
   const withKd = shown.filter((r) => r.difficulty != null);
@@ -240,14 +250,15 @@ export default function Explorer() {
       <div className="flex flex-wrap items-center gap-2 px-7 pb-3">
         <div className="flex rounded-md border">
           {[['Tous', false], ['Questions', true]].map(([l, q]) => (
-            <button key={String(l)} onClick={() => setOnlyQuestions(q as boolean)}
+            <button key={String(l)}
+                    onClick={() => { setOnlyQuestions(q as boolean); if (seed) runWith(seed, mode, q as boolean); }}
                     className={`px-3.5 py-1.5 text-[13px] first:rounded-l-md last:rounded-r-md ${
                       onlyQuestions === q ? 'bg-sunk font-medium text-ink' : 'text-muted hover:text-ink'}`}>
               {l as string}
             </button>
           ))}
         </div>
-        <div className="flex rounded-md border">
+        <div className={`flex rounded-md border ${onlyQuestions ? 'pointer-events-none opacity-40' : ''}`}>
           {MODES.map((m) => (
             <button key={m.id} title={m.hint}
                     onClick={() => { setMode(m.id); if (seed) run(m.id); }}
@@ -376,6 +387,11 @@ export default function Explorer() {
               <span className="text-muted">
                 KD moyen : <span className="readout font-semibold text-ink">{avgKd == null ? 'n/a' : `${avgKd} %`}</span>
               </span>
+              {incomplete && (
+                <span className="text-[12.5px]" style={{ color: 'var(--color-amber)' }}>
+                  Liste partielle : la salve « {incomplete.join(', ')} » a été refusée.
+                </span>
+              )}
               {word && (
                 <button onClick={() => setWord(null)} className="ml-auto flex items-center gap-1 text-[13px] text-link hover:underline">
                   <X size={13} /> filtre « {word} »

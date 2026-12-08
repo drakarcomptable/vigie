@@ -7,6 +7,7 @@ import { Toolbar } from '../components/Toolbar';
 import { GoogleMark, AiStack } from '../components/Engines';
 import { useCountUp, useReveal } from '../lib/motion';
 import { cluster } from '../lib/cluster';
+import { isCorrection } from '../lib/near';
 
 function Donut({ value }: { value: number | null }) {
   const r = 26;
@@ -125,18 +126,29 @@ export default function KeywordOverview() {
   /* Chaque mesure arrive quand elle arrive. La page garde sa forme des
      le premier affichage et montre ce qui manque, au lieu de paraitre
      finie alors que la SERP est encore en route. */
+  const [meant, setMeant] = useState<string | null>(null);
   const [waiting, setWaiting] = useState({ ideas: false, serp: false, geo: false, qs: false, deep: false });
   const settle = (k: 'ideas' | 'serp' | 'geo' | 'qs' | 'deep') =>
     setWaiting((w) => ({ ...w, [k]: false }));
 
   async function run(forced?: number | unknown) {
-    const q = kw.trim();
-    if (!q) return;
     /* Appele depuis un bouton, l'argument est l'evenement de clic. */
-    const where = typeof forced === 'number' ? forced : loc;
+    return measure(kw.trim(), typeof forced === 'number' ? forced : loc);
+  }
+
+  /* Choisir une suggestion mesure tout de suite : attendre que l'etat du
+     champ ait rattrape le clic ferait mesurer le mot d'avant. */
+  function pick(keyword: string) {
+    setKw(keyword);
+    measure(keyword, loc);
+  }
+
+  async function measure(q: string, where: number) {
+    if (!q) return;
     const tongue = LOCATIONS.find((l) => l.code === where)?.lang ?? 'fr';
     setBusy(true); setErr(null);
     setData(null); setIdeas(null); setSerp(null); setGeo(null); setCheck(null); setMonth(-1); setPage(0); setQs(null);
+    setMeant(null);
     /* La SERP est la plus lente des cinq : elle n'a aucune raison
        d'attendre que la vue d'ensemble soit revenue pour partir. */
     const l = { location_code: where, language_code: tongue };
@@ -161,7 +173,15 @@ export default function KeywordOverview() {
     api.countries(q).then(setGeo).catch(() => {}).finally(() => settle('geo'));
     api.questions(q, l).then(setQs).catch(() => {}).finally(() => settle('qs'));
     try {
-      setData(await api.overview(q, l));
+      const o = await api.overview(q, l);
+      setData(o);
+      /* Mesure blanche : la faute de frappe est l'explication la plus
+         frequente, et Google sait ce qu'on voulait ecrire. */
+      if (!o.volume) {
+        api.suggest(q, l)
+          .then((r) => setMeant(r.rows.find((x) => isCorrection(q, x)) ?? null))
+          .catch(() => {});
+      }
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -193,12 +213,23 @@ export default function KeywordOverview() {
         months={[...(data?.series ?? [])].reverse()}
         onRefresh={run} busy={busy}
       />
-      <SearchBar value={kw} onChange={setKw} loc={loc} onLoc={setLoc} onSubmit={run} busy={busy} hideLoc />
+      <SearchBar value={kw} onChange={setKw} loc={loc} onLoc={setLoc} onSubmit={run} busy={busy} hideLoc
+                 lang={lang} onPick={pick} />
       {err && <ErrorNote message={err} />}
       {busy && <Skeleton />}
 
       {data && (
         <div className="px-7">
+          {meant && (
+            <p className="mb-3 rounded-md border border-l-2 bg-surface px-4 py-2.5 text-[14px]"
+               style={{ borderLeftColor: 'var(--color-amber)' }}>
+              Aucun volume pour « {data.keyword} ». Vouliez-vous dire{' '}
+              <button onClick={() => pick(meant)} className="font-semibold text-link hover:underline">
+                {meant}
+              </button>
+              {' '}?
+            </p>
+          )}
           <div className="grid gap-4 lg:grid-cols-4">
             {/* Volume et difficulté */}
             <Card>

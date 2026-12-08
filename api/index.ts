@@ -537,4 +537,44 @@ app.get('/api/account', async (_req, res) => {
   }
 });
 
+/** Ce que Google propose pendant qu'on tape. Il corrige les fautes de
+    lui-meme : « logiciel comptble » lui souffle « logiciel comptable ».
+    Chaque prefixe est paye une fois puis garde en memoire, sinon taper
+    un mot-cle couterait plus cher que de le mesurer. */
+const SUGGEST_CACHE = new Map<string, { at: number; rows: string[] }>();
+const SUGGEST_TTL = 6 * 60 * 60 * 1000;
+
+app.post('/api/keyword/suggest', async (req, res) => {
+  const keyword = sanitize(String(req.body?.keyword ?? ''));
+  const location_code = Number(req.body?.location_code) || 2250;
+  const language_code = String(req.body?.language_code ?? 'fr');
+  if (keyword.length < 3) return res.json({ rows: [], cost: 0 });
+
+  const key = `${location_code}:${language_code}:${keyword}`;
+  const hit = SUGGEST_CACHE.get(key);
+  if (hit && Date.now() - hit.at < SUGGEST_TTL) {
+    return res.json({ rows: hit.rows, cached: true, cost: 0 });
+  }
+  try {
+    const { task, cost } = await dfs('serp/google/autocomplete/live/advanced', [
+      { keyword, location_code, language_code },
+    ]);
+    const rows: string[] = [];
+    for (const i of task.result?.[0]?.items ?? []) {
+      const v = String(i.suggestion ?? '').trim().toLowerCase();
+      if (v && v !== keyword && !rows.includes(v)) rows.push(v);
+    }
+    const kept = rows.slice(0, 8);
+    SUGGEST_CACHE.set(key, { at: Date.now(), rows: kept });
+    /* La memoire d'une fonction serverless est courte mais pas infinie. */
+    if (SUGGEST_CACHE.size > 500) {
+      for (const k of [...SUGGEST_CACHE.keys()].slice(0, 200)) SUGGEST_CACHE.delete(k);
+    }
+    res.json({ rows: kept, cost });
+  } catch (e) {
+    /* Une suggestion absente n'est pas une panne : on laisse taper. */
+    res.json({ rows: [], cost: 0, error: (e as DfsError).message });
+  }
+});
+
 export default app;

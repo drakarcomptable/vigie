@@ -76,8 +76,9 @@ export default function KeywordOverview() {
   const [err, setErr] = useState<string | null>(null);
   const [data, setData] = useState<Overview | null>(null);
   const [ideas, setIdeas] = useState<{
-    variants: Idea[]; questions: Idea[]; variants_total: number; questions_total: number;
+    variants: Idea[]; questions: Idea[]; variants_total: number; questions_total: number; available: number | null;
   } | null>(null);
+  const [qs, setQs] = useState<{ rows: Idea[]; total: number; total_volume: number } | null>(null);
   const [serp, setSerp] = useState<Serp | null>(null);
   const [page, setPage] = useState(0);
   const [geo, setGeo] = useState<{ countries: Country[]; total: number } | null>(null);
@@ -94,18 +95,22 @@ export default function KeywordOverview() {
   const grown = useReveal(data?.keyword);
   const geoGrown = useReveal(geo?.total);
 
-  async function run() {
+  async function run(forced?: number | unknown) {
     const q = kw.trim();
     if (!q) return;
+    /* Appele depuis un bouton, l'argument est l'evenement de clic. */
+    const where = typeof forced === 'number' ? forced : loc;
+    const tongue = LOCATIONS.find((l) => l.code === where)?.lang ?? 'fr';
     setBusy(true); setErr(null);
-    setData(null); setIdeas(null); setSerp(null); setGeo(null); setCheck(null); setMonth(-1); setPage(0);
+    setData(null); setIdeas(null); setSerp(null); setGeo(null); setCheck(null); setMonth(-1); setPage(0); setQs(null);
     try {
-      const o = await api.overview(q, { location_code: loc, language_code: lang });
+      const o = await api.overview(q, { location_code: where, language_code: tongue });
       setData(o);
-      const l = { location_code: loc, language_code: lang };
+      const l = { location_code: where, language_code: tongue };
       api.ideas(q, l).then(setIdeas).catch(() => {});
       api.serp(q, l, device).then(setSerp).catch(() => {});
       api.countries(q).then(setGeo).catch(() => {});
+      api.questions(q, l).then(setQs).catch(() => {});
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -195,15 +200,23 @@ export default function KeywordOverview() {
                   </div>
                   <div className="space-y-1.5">
                     {geo.countries.map((c, i) => (
-                      <Row
+                      <button
                         key={c.code}
-                        lead={<span className="text-[13px]">{c.flag}</span>}
-                        label={c.label}
-                        value={c.volume}
-                        pct={((c.volume ?? 0) / topGeo) * 100}
-                        delay={i * 55}
-                        grown={geoGrown}
-                      />
+                        onClick={() => { setLoc(c.code); setTimeout(() => run(c.code), 0); }}
+                        title={`Mesurer ${data.keyword} en ${c.label}`}
+                        className={`-mx-1.5 block w-[calc(100%+0.75rem)] rounded px-1.5 py-0.5 text-left hover:bg-sunk ${
+                          c.code === loc ? 'bg-sunk' : ''
+                        }`}
+                      >
+                        <Row
+                          lead={<span className="text-[13px]">{c.flag}</span>}
+                          label={c.label}
+                          value={c.volume}
+                          pct={((c.volume ?? 0) / topGeo) * 100}
+                          delay={i * 55}
+                          grown={geoGrown}
+                        />
+                      </button>
                     ))}
                   </div>
                 </>
@@ -304,17 +317,19 @@ export default function KeywordOverview() {
           {ideas && (
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
               <IdeaList title="Variantes de mots-clés" rows={ideas.variants.slice(0, 10)}
-                        count={ideas.variants.length} total={ideas.variants_total} />
+                        count={ideas.available ?? ideas.variants.length} total={ideas.variants_total}
+                        onAll={() => { window.location.hash = '/explorateur'; }} />
               <IdeaList
                 title="Questions"
                 rows={[
                   ...(serp?.paa ?? []).map((p) => ({
                     keyword: p.question, volume: null, difficulty: null, cpc: null, intent: null,
                   })),
-                  ...ideas.questions,
+                  ...(qs?.rows ?? []),
                 ].slice(0, 10)}
-                count={ideas.questions.length + (serp?.paa.length ?? 0)}
-                total={ideas.questions_total}
+                count={(qs?.total ?? 0) + (serp?.paa.length ?? 0)}
+                total={qs?.total_volume ?? 0}
+                onAll={() => { window.location.hash = '/explorateur'; }}
               />
             </div>
           )}
@@ -381,8 +396,8 @@ export default function KeywordOverview() {
 }
 
 function IdeaList({
-  title, rows, count, total,
-}: { title: string; rows: Idea[]; count: number; total: number }) {
+  title, rows, count, total, onAll,
+}: { title: string; rows: Idea[]; count: number; total: number; onAll?: () => void }) {
   return (
     <section className="card">
       <div className="px-4 pb-3 pt-4">
@@ -417,6 +432,12 @@ function IdeaList({
             ))}
           </tbody>
         </table>
+      )}
+      {onAll && count > rows.length && (
+        <button onClick={onAll}
+                className="w-full border-t py-2.5 text-[13.5px] text-link hover:underline">
+          Afficher les {volume(count)} mots-clés dans l'Explorateur
+        </button>
       )}
     </section>
   );

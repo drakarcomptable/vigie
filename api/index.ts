@@ -211,7 +211,7 @@ app.post('/api/keyword/ideas', async (req, res) => {
   if (!keyword) return res.status(400).json({ error: 'Entrez un mot-cle.' });
   try {
     const { task, cost } = await dfs('dataforseo_labs/google/keyword_suggestions/live', [
-      { keyword, location_code, language_code, limit: 300, include_serp_info: false,
+      { keyword, location_code, language_code, limit: 1000, include_serp_info: false,
         order_by: ['keyword_info.search_volume,desc'] },
     ]);
     const items = (task.result?.[0]?.items ?? []).map((it: any) => ({
@@ -225,6 +225,7 @@ app.post('/api/keyword/ideas', async (req, res) => {
        en est une aussi, et c'est ainsi qu'on parle aux assistants. */
     const isQuestion = (k: string) =>
       /^(comment|pourquoi|quel|quelle|quels|quelles|qui |quand|o[uù] |est-ce|combien|que |qu'|c'est quoi|quest ce|liste|donne|trouve|cherche|je cherche|je recherche|recommande|conseille|what|how|why|where|when|which|who|is |are |can |should |does |do )/i.test(k);
+    const available = task.result?.[0]?.total_count ?? null;
     const sum = (rows: any[]) => rows.reduce((n, r) => n + (r.volume ?? 0), 0);
     const variants = items.filter((i: any) => !isQuestion(i.keyword));
     const questions = items.filter((i: any) => isQuestion(i.keyword));
@@ -233,6 +234,7 @@ app.post('/api/keyword/ideas', async (req, res) => {
       questions,
       variants_total: sum(variants),
       questions_total: sum(questions),
+      available,
       cost,
     });
   } catch (e) {
@@ -291,6 +293,67 @@ app.post('/api/keywords/magic', async (req, res) => {
     ]);
     const r = task.result?.[0] ?? {};
     res.json({ rows: (r.items ?? []).map(read), total: r.total_count ?? null, mode, cost });
+  } catch (e) {
+    const err = e as DfsError;
+    res.status(err.status ?? 502).json({ error: err.message });
+  }
+});
+
+/** Les questions reellement posees autour d'un mot-cle. DataForSEO plafonne
+    a huit conditions par filtre : on interroge donc en trois salves. */
+const QUESTION_WORDS = [
+  ['comment', 'pourquoi', 'quel', 'combien'],
+  ['quelle', 'quels', 'quelles', 'est-ce'],
+  ['qui', 'quand', 'liste', 'choisir'],
+];
+
+app.post('/api/keyword/questions', async (req, res) => {
+  const keyword = sanitize(String(req.body?.keyword ?? ''));
+  const location_code = Number(req.body?.location_code) || 2250;
+  const language_code = String(req.body?.language_code ?? 'fr');
+  if (!keyword) return res.status(400).json({ error: 'Entrez un mot-cle.' });
+
+  try {
+    const salvos = await Promise.all(
+      QUESTION_WORDS.map(async (words) => {
+        const filters: any[] = [];
+        words.forEach((w, i) => {
+          if (i) filters.push('or');
+          filters.push(['keyword', 'like', `${w}%`]);
+        });
+        try {
+          return await dfs('dataforseo_labs/google/keyword_suggestions/live', [
+            { keyword, location_code, language_code, limit: 1000, filters,
+              order_by: ['keyword_info.search_volume,desc'] },
+          ]);
+        } catch {
+          return null;
+        }
+      }),
+    );
+
+    const seen = new Map<string, any>();
+    let cost = 0;
+    for (const s of salvos) {
+      if (!s) continue;
+      cost += s.cost ?? 0;
+      for (const it of s.task.result?.[0]?.items ?? []) {
+        if (seen.has(it.keyword)) continue;
+        seen.set(it.keyword, {
+          keyword: it.keyword,
+          volume: it.keyword_info?.search_volume ?? null,
+          difficulty: it.keyword_properties?.keyword_difficulty ?? null,
+          intent: it.search_intent_info?.main_intent ?? null,
+        });
+      }
+    }
+    const rows = [...seen.values()].sort((a, b) => (b.volume ?? -1) - (a.volume ?? -1));
+    res.json({
+      rows,
+      total: rows.length,
+      total_volume: rows.reduce((n, r) => n + (r.volume ?? 0), 0),
+      cost: Number(cost.toFixed(5)),
+    });
   } catch (e) {
     const err = e as DfsError;
     res.status(err.status ?? 502).json({ error: err.message });

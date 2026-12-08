@@ -66,10 +66,14 @@ type Loc = { location_code: number; language_code: string };
 export const api = {
   overview: (keyword: string, l: Loc) => post<Overview>('/api/keyword/overview', { keyword, ...l }),
   ideas: (keyword: string, l: Loc) =>
-    post<{ variants: Idea[]; questions: Idea[]; variants_total: number; questions_total: number; cost: number }>(
+    post<{ variants: Idea[]; questions: Idea[]; variants_total: number; questions_total: number; available: number | null; cost: number }>(
       '/api/keyword/ideas',
       { keyword, ...l },
     ),
+  questions: (keyword: string, l: Loc) =>
+    post<{ rows: Idea[]; total: number; total_volume: number; cost: number }>('/api/keyword/questions', {
+      keyword, ...l,
+    }),
   serp: (keyword: string, l: Loc, device: 'desktop' | 'mobile' = 'desktop') =>
     post<Serp>('/api/keyword/serp', { keyword, ...l, device }),
   batch: (keywords: string[], l: Loc) =>

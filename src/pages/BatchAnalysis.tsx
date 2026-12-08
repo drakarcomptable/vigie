@@ -86,7 +86,6 @@ export default function BatchAnalysis() {
               {res.measured > 1 ? 's' : ''}-clé{res.measured > 1 ? 's' : ''} avec du volume sur{' '}
               <span className="readout text-ink">{res.requested}</span>
             </span>
-            <span>{res.cost.toFixed(4)} $ consommés</span>
           </div>
           {res.measured === 0 && (
             <p className="mb-4 max-w-[64ch] rounded-md border border-l-2 bg-surface px-4 py-3 text-[13px] leading-relaxed" style={{ borderLeftColor: 'var(--color-amber)' }}>

@@ -199,10 +199,6 @@ export default function KeywordOverview() {
 
       {data && (
         <div className="px-7">
-          <p className="mb-3 text-[13px] text-muted">
-            {data.months} mois d'historique · {data.cost.toFixed(4)} $ consommés
-          </p>
-
           <div className="grid gap-4 lg:grid-cols-4">
             {/* Volume et difficulté */}
             <Card>

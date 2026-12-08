@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { Globe2, ExternalLink, Loader2, ShieldCheck } from 'lucide-react';
-import { api, LOCATIONS, type Overview, type Idea, type SerpItem, type Market } from '../lib/api';
+import { ExternalLink, Loader2, ShieldCheck } from 'lucide-react';
+import { api, LOCATIONS, type Overview, type Idea, type SerpItem, type Country } from '../lib/api';
 import { volume, money, percent, BAND_LABEL, band, BAND_COLOR, INTENT_LABEL, COMPETITION_LABEL } from '../lib/format';
 import { PageHead, SearchBar, ErrorNote, Diff, Trend, Skeleton } from '../components/Bits';
-import { useCountUp, useReveal } from '../lib/motion';
 import { GoogleMark, AiStack } from '../components/Engines';
+import { useCountUp, useReveal } from '../lib/motion';
 
-/** Jauge circulaire : la difficulte se lit avant d'etre lue. */
 function Donut({ value }: { value: number | null }) {
   const r = 26;
   const c = 2 * Math.PI * r;
@@ -42,33 +41,67 @@ function Card({ title, children, className = '' }: { title?: string; children: R
   );
 }
 
+/** Une ligne de répartition : libellé, barre, valeur. Même gabarit partout. */
+function Row({
+  lead, label, value, pct, color = 'var(--color-link)', delay = 0, grown, wide,
+}: {
+  lead: React.ReactNode; label: string; value: number | null; pct: number;
+  color?: string; delay?: number; grown: boolean; wide?: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-2.5 text-[12.5px]">
+      <span className={`${wide ? 'w-[58px]' : 'w-[18px]'} shrink-0 leading-none`}>{lead}</span>
+      <span className={`${wide ? 'w-[52px]' : 'w-[92px]'} shrink-0 truncate text-muted`}>{label}</span>
+      <div className="h-[7px] flex-1 rounded-sm bg-sunk">
+        <div
+          className="h-full rounded-sm"
+          style={{
+            width: grown ? `${pct}%` : '0%',
+            background: color,
+            transition: 'width 700ms cubic-bezier(.22,.8,.3,1)',
+            transitionDelay: `${delay}ms`,
+          }}
+        />
+      </div>
+      <span className="readout w-12 shrink-0 text-right">{volume(value)}</span>
+    </div>
+  );
+}
+
 export default function KeywordOverview() {
   const [kw, setKw] = useState('');
   const [loc, setLoc] = useState(2250);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [data, setData] = useState<Overview | null>(null);
-  const [ideas, setIdeas] = useState<{ variants: Idea[]; questions: Idea[] } | null>(null);
+  const [ideas, setIdeas] = useState<{
+    variants: Idea[]; questions: Idea[]; variants_total: number; questions_total: number;
+  } | null>(null);
   const [serp, setSerp] = useState<SerpItem[] | null>(null);
-  const [markets, setMarkets] = useState<{ markets: Market[]; total: number } | null>(null);
-  const [mBusy, setMBusy] = useState(false);
-  const [check, setCheck] = useState<{ volume: number | null; cost: number } | null>(null);
+  const [geo, setGeo] = useState<{ countries: Country[]; total: number } | null>(null);
+  const [check, setCheck] = useState<{ volume: number | null } | null>(null);
   const [cBusy, setCBusy] = useState(false);
 
   const lang = LOCATIONS.find((l) => l.code === loc)?.lang ?? 'fr';
   const market = LOCATIONS.find((l) => l.code === loc)?.label ?? '';
 
+  const shownVol = useCountUp(data?.volume ?? null, 760);
+  const shownTotal = useCountUp(geo?.total ?? null, 760);
+  const grown = useReveal(data?.keyword);
+  const geoGrown = useReveal(geo?.total);
+
   async function run() {
     const q = kw.trim();
     if (!q) return;
-    setBusy(true);
-    setErr(null);
-    setData(null); setIdeas(null); setSerp(null); setMarkets(null); setCheck(null);
+    setBusy(true); setErr(null);
+    setData(null); setIdeas(null); setSerp(null); setGeo(null); setCheck(null);
     try {
       const o = await api.overview(q, { location_code: loc, language_code: lang });
       setData(o);
-      api.ideas(q, { location_code: loc, language_code: lang }).then(setIdeas).catch(() => {});
-      api.serp(q, { location_code: loc, language_code: lang }).then((s) => setSerp(s.items)).catch(() => {});
+      const l = { location_code: loc, language_code: lang };
+      api.ideas(q, l).then(setIdeas).catch(() => {});
+      api.serp(q, l).then((s) => setSerp(s.items)).catch(() => {});
+      api.countries(q).then(setGeo).catch(() => {});
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -88,33 +121,16 @@ export default function KeywordOverview() {
     }
   }
 
-  async function loadMarkets() {
-    if (!data) return;
-    setMBusy(true);
-    try {
-      setMarkets(await api.markets(data.keyword));
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setMBusy(false);
-    }
-  }
-
-  const maxMk = markets ? Math.max(...markets.markets.map((m) => m.volume ?? 0), 1) : 1;
-  /* Les chiffres montent jusqu'a leur valeur, les barres poussent. */
-  const shownVol = useCountUp(data?.volume ?? null, 760);
-  const shownAi = useCountUp(data?.ai_volume ?? null, 760);
-  const grown = useReveal(data?.keyword);
+  const topGeo = geo ? Math.max(...geo.countries.map((c) => c.volume ?? 0), 1) : 1;
 
   return (
     <div className="pb-16">
       <PageHead
         title="Vue d'ensemble d'un mot-clé"
-        sub="Volume de recherche, difficulté calculée sur les backlinks du top 10, intention et saisonnalité. Recoupez avec Google Ads en direct quand un chiffre surprend."
+        sub="Deux mesures du même mot-clé — le planificateur Google Ads et un panel de navigation — puis sa difficulté, son intention, sa saisonnalité et sa SERP réelle."
       />
       <SearchBar value={kw} onChange={setKw} loc={loc} onLoc={setLoc} onSubmit={run} busy={busy} />
       {err && <ErrorNote message={err} />}
-
       {busy && <Skeleton />}
 
       {!data && !busy && !err && (
@@ -133,11 +149,6 @@ export default function KeywordOverview() {
             <span className="text-[12px] text-muted">
               {market} · {data.months} mois d'historique · {data.cost.toFixed(4)} $ consommés
             </span>
-            {data.probed && (
-              <span className="text-[11px] text-muted" title="Google Ads refuse la virgule dans un mot-clé.">
-                interrogé sous « {data.probed} »
-              </span>
-            )}
           </div>
 
           <div className="grid gap-4 lg:grid-cols-4">
@@ -151,14 +162,19 @@ export default function KeywordOverview() {
                 <p className="mt-2 text-[11px] leading-snug text-muted">{data.volume_note}</p>
               ) : (
                 <p className="mt-1.5 text-[11.5px] text-muted">
-                  en {market}
+                  Google Ads, en {market}
                   {data.change != null && (
                     <span style={{ color: data.change >= 0 ? 'var(--color-kelp)' : 'var(--color-needle)' }}>
-                      {' '}· {percent(data.change)} sur 3 mois
+                      {' '}· {percent(data.change)}
                     </span>
                   )}
                 </p>
               )}
+              {/* La seconde mesure, celle qu'emploient les outils du marché. */}
+              <div className="mt-2 flex items-baseline gap-2 border-t pt-2 text-[11.5px]">
+                <span className="text-muted">Panel de navigation</span>
+                <span className="readout font-medium">{volume(data.clickstream_volume)}</span>
+              </div>
               <hr className="my-4" />
               <h3 className="text-[12px] text-muted">Difficulté du mot-clé</h3>
               <div className="mt-2 flex items-center gap-3">
@@ -166,84 +182,54 @@ export default function KeywordOverview() {
                 <div className="min-w-0">
                   <div className="text-[13px] font-medium">{BAND_LABEL[band(data.difficulty)]}</div>
                   <p className="mt-1 text-[11px] leading-snug text-muted">
-                    {data.difficulty_note ?? 'Calculée sur les profils de backlinks des dix premiers résultats.'}
+                    {data.difficulty_note ?? 'Calculée sur les backlinks des dix premiers résultats.'}
                   </p>
                 </div>
               </div>
             </Card>
 
-            {/* Volume par moteur, puis par marché */}
-            <Card title="Volume par moteur">
-              {(() => {
-                const g = data.volume ?? 0;
-                const a = data.ai_volume ?? 0;
-                const top = Math.max(g, a, 1);
-                const share = g > 0 && data.ai_volume != null ? (a / g) * 100 : null;
-                return (
-                  <div>
-                    <div className="flex items-center gap-2.5 text-[12.5px]">
-                      <GoogleMark size={15} />
-                      <span className="w-[86px] shrink-0 text-muted">Google</span>
-                      <div className="h-[7px] flex-1 rounded-sm bg-sunk">
-                        <div
-                          className="h-full rounded-sm bg-link"
-                          style={{ width: grown ? `${(g / top) * 100}%` : '0%', transition: 'width 700ms cubic-bezier(.22,.8,.3,1)' }}
-                        />
-                      </div>
-                      <span className="readout w-12 shrink-0 text-right">{volume(data.volume)}</span>
-                    </div>
-                    <div className="mt-2.5 flex items-center gap-2.5 text-[12.5px]">
-                      <AiStack size={13} />
-                      <span className="w-[86px] shrink-0 text-muted">Assistants IA</span>
-                      <div className="h-[7px] flex-1 rounded-sm bg-sunk">
-                        <div
-                          className="h-full rounded-sm bg-brass"
-                          style={{ width: grown ? `${(a / top) * 100}%` : '0%', transition: 'width 700ms cubic-bezier(.22,.8,.3,1)', transitionDelay: '110ms' }}
-                        />
-                      </div>
-                      <span className="readout w-12 shrink-0 text-right">
-                        {volume(data.ai_volume == null ? null : shownAi)}
-                      </span>
-                    </div>
-                    <p className="mt-2.5 text-[11px] leading-snug text-muted">
-                      {data.ai_note
-                        ? data.ai_note
-                        : share != null
-                          ? `L'IA pèse ${share.toFixed(1)} % de la demande Google sur ce mot-clé. Volume agrégé sur les quatre assistants, non ventilé par moteur.`
-                          : 'Volume agrégé sur les quatre assistants, non ventilé par moteur.'}
-                    </p>
+            {/* Volume total par pays */}
+            <Card title="Volume total">
+              {geo ? (
+                <>
+                  <div className="readout mb-3 text-[26px] font-semibold leading-none tracking-tight">
+                    {volume(shownTotal)}
                   </div>
-                );
-              })()}
-              <hr className="my-4" />
-              <h3 className="mb-2 text-[12px] text-muted">Volume par marché</h3>
-              {markets ? (
-                <div className="space-y-1.5">
-                  {markets.markets.slice(0, 5).map((m) => (
-                    <div key={m.code} className="flex items-center gap-2.5 text-[12px]">
-                      <span className="w-[86px] shrink-0 truncate text-muted">{m.label}</span>
-                      <div className="h-[6px] flex-1 rounded-sm bg-sunk">
-                        <div
-                          className="h-full rounded-sm bg-link"
-                          style={{ width: `${((m.volume ?? 0) / maxMk) * 100}%`, transition: 'width 620ms cubic-bezier(.22,.8,.3,1)' }}
-                        />
-                      </div>
-                      <span className="readout w-12 shrink-0 text-right">
-                        {m.unavailable ? <span className="text-muted">n/d</span> : volume(m.volume)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+                  <div className="space-y-1.5">
+                    {geo.countries.map((c, i) => (
+                      <Row
+                        key={c.code}
+                        lead={<span className="text-[13px]">{c.flag}</span>}
+                        label={c.label}
+                        value={c.volume}
+                        pct={((c.volume ?? 0) / topGeo) * 100}
+                        delay={i * 55}
+                        grown={geoGrown}
+                      />
+                    ))}
+                  </div>
+                </>
               ) : (
-                <button
-                  onClick={loadMarkets}
-                  disabled={mBusy}
-                  className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-[12.5px] hover:border-brass disabled:opacity-40"
-                >
-                  {mBusy ? <Loader2 size={14} className="animate-spin" /> : <Globe2 size={14} />}
-                  {mBusy ? 'Mesure…' : 'Mesurer sept marchés'}
-                </button>
+                <div className="flex items-center gap-2 py-6 text-[12.5px] text-muted">
+                  <Loader2 size={14} className="animate-spin" /> Six pays en cours de mesure…
+                </div>
               )}
+              <hr className="my-4" />
+              <h3 className="mb-2 text-[12px] text-muted">Assistants IA</h3>
+              <Row
+                lead={<AiStack size={12} />}
+                label="les quatre"
+                wide
+                value={data.ai_volume}
+                pct={data.volume ? Math.min(((data.ai_volume ?? 0) / data.volume) * 100, 100) : 0}
+                color="var(--color-brass)"
+                delay={160}
+                grown={grown}
+              />
+              <p className="mt-2 text-[11px] leading-snug text-muted">
+                {data.ai_note ??
+                  `Agrégé sur les quatre assistants, non ventilé par moteur.`}
+              </p>
             </Card>
 
             {/* Intention et tendance */}
@@ -288,14 +274,14 @@ export default function KeywordOverview() {
                   ? COMPETITION_LABEL[data.competition] ?? data.competition.toLowerCase()
                   : <span className="text-muted">—</span>}
               </div>
+              {data.competition_index != null && (
+                <p className="mt-1 text-[11px] text-muted">indice {data.competition_index} sur 100</p>
+              )}
               <hr className="my-4" />
               {check ? (
                 <div className="text-[11.5px]">
                   <span className="text-muted">Google Ads en direct : </span>
                   <span className="readout">{volume(check.volume)}</span>
-                  {check.volume !== data.volume && (
-                    <p className="mt-1 leading-snug text-muted">Écart avec la mesure ci-contre : la SERP tranche.</p>
-                  )}
                 </div>
               ) : (
                 <button
@@ -311,10 +297,12 @@ export default function KeywordOverview() {
             </Card>
           </div>
 
-          {ideas && (ideas.variants.length > 0 || ideas.questions.length > 0) && (
+          {ideas && (
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
-              <IdeaList title="Variantes de mots-clés" rows={ideas.variants.slice(0, 10)} total={ideas.variants.length} />
-              <IdeaList title="Questions" rows={ideas.questions.slice(0, 10)} total={ideas.questions.length} />
+              <IdeaList title="Variantes de mots-clés" rows={ideas.variants.slice(0, 10)}
+                        count={ideas.variants.length} total={ideas.variants_total} />
+              <IdeaList title="Questions" rows={ideas.questions.slice(0, 10)}
+                        count={ideas.questions.length} total={ideas.questions_total} />
             </div>
           )}
 
@@ -323,7 +311,7 @@ export default function KeywordOverview() {
               <div className="p-4">
                 <h3 className="text-[13px] font-semibold">Analyse de la SERP</h3>
                 <p className="mt-1 max-w-[70ch] text-[11.5px] leading-snug text-muted">
-                  La seule preuve de ce que veut dire une requête. Si ces pages ne parlent pas de votre métier,
+                  Relevée à l'instant, pas tirée d'un index. Si ces pages ne parlent pas de votre métier,
                   le volume ne vous appartient pas.
                 </p>
               </div>
@@ -332,12 +320,8 @@ export default function KeywordOverview() {
                   <li key={s.rank} className="flex gap-3 border-b px-4 py-2.5 last:border-b-0">
                     <span className="readout w-5 shrink-0 pt-0.5 text-[12px] text-muted">{s.rank}</span>
                     <div className="min-w-0">
-                      <a
-                        href={s.url}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        className="inline-flex items-start gap-1 text-[13.5px] text-link hover:underline"
-                      >
+                      <a href={s.url} target="_blank" rel="noreferrer noopener"
+                         className="inline-flex items-start gap-1 text-[13.5px] text-link hover:underline">
                         <span className="truncate">{s.title || s.url}</span>
                         <ExternalLink size={12} className="mt-1 shrink-0 opacity-50" />
                       </a>
@@ -354,12 +338,17 @@ export default function KeywordOverview() {
   );
 }
 
-function IdeaList({ title, rows, total }: { title: string; rows: Idea[]; total: number }) {
+function IdeaList({
+  title, rows, count, total,
+}: { title: string; rows: Idea[]; count: number; total: number }) {
   return (
     <section className="card">
-      <div className="flex items-baseline justify-between p-4">
+      <div className="flex items-baseline justify-between gap-4 p-4">
         <h3 className="text-[13px] font-semibold">{title}</h3>
-        <span className="text-[11.5px] text-muted">{total} trouvées</span>
+        <span className="text-[11.5px] text-muted">
+          <span className="readout text-ink">{volume(count)}</span> · volume total{' '}
+          <span className="readout text-ink">{volume(total)}</span>
+        </span>
       </div>
       {rows.length === 0 ? (
         <p className="border-t px-4 py-4 text-[12.5px] text-muted">Aucune pour ce mot-clé.</p>
@@ -377,9 +366,7 @@ function IdeaList({ title, rows, total }: { title: string; rows: Idea[]; total: 
               <tr key={r.keyword} className="border-b last:border-b-0">
                 <td className="max-w-0 truncate px-4 py-2">{r.keyword}</td>
                 <td className="readout py-2 pr-3 text-right">{volume(r.volume)}</td>
-                <td className="py-2 pr-4 text-right">
-                  <Diff value={r.difficulty} />
-                </td>
+                <td className="py-2 pr-4 text-right"><Diff value={r.difficulty} /></td>
               </tr>
             ))}
           </tbody>

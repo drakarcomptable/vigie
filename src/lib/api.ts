@@ -24,6 +24,8 @@ export type Overview = {
   months: number;
   ai_volume: number | null;
   ai_note: string | null;
+  clickstream_volume: number | null;
+  clickstream_gender: { female: number | null; male: number | null } | null;
   series: { label: string; volume: number }[];
   peak: { label: string; volume: number } | null;
   change: number | null;
@@ -48,14 +50,17 @@ export type BatchRow = {
   competition: string | null;
 };
 
-export type Market = { code: number; label: string; volume: number | null; unavailable?: boolean };
+export type Country = { code: number; label: string; flag: string; volume: number | null; unavailable?: boolean };
 
 type Loc = { location_code: number; language_code: string };
 
 export const api = {
   overview: (keyword: string, l: Loc) => post<Overview>('/api/keyword/overview', { keyword, ...l }),
   ideas: (keyword: string, l: Loc) =>
-    post<{ variants: Idea[]; questions: Idea[]; cost: number }>('/api/keyword/ideas', { keyword, ...l }),
+    post<{ variants: Idea[]; questions: Idea[]; variants_total: number; questions_total: number; cost: number }>(
+      '/api/keyword/ideas',
+      { keyword, ...l },
+    ),
   serp: (keyword: string, l: Loc) =>
     post<{ items: SerpItem[]; results_count: number | null; cost: number }>('/api/keyword/serp', { keyword, ...l }),
   batch: (keywords: string[], l: Loc) =>
@@ -68,8 +73,8 @@ export const api = {
       '/api/keyword/verify',
       { keyword, ...l },
     ),
-  markets: (keyword: string) =>
-    post<{ markets: Market[]; total: number; cost: number }>('/api/keyword/markets', { keyword }),
+  countries: (keyword: string) =>
+    post<{ countries: Country[]; total: number; cost: number }>('/api/keyword/countries', { keyword }),
   account: async () => {
     const res = await fetch('/api/account');
     if (!res.ok) return null;

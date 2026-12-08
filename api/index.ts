@@ -119,7 +119,9 @@ app.post('/api/keyword/overview', async (req, res) => {
   try {
     /* Deux mesures en parallele : Google et les assistants IA. */
     const [labs, ai] = await Promise.all([
-      dfs('dataforseo_labs/google/keyword_overview/live', [{ keywords: [probe], location_code, language_code }]),
+      dfs('dataforseo_labs/google/keyword_overview/live', [
+        { keywords: [probe], location_code, language_code, include_clickstream_data: true },
+      ]),
       dfs('ai_optimization/ai_keyword_data/keywords_search_volume/live', [
         { keywords: [probe], location_code, language_code },
       ]).catch(() => null),
@@ -128,6 +130,10 @@ app.post('/api/keyword/overview', async (req, res) => {
     const aiItem = ai?.task.result?.[0]?.items?.[0] ?? null;
     const item = task.result?.[0]?.items?.[0] ?? null;
     const ki = item?.keyword_info ?? {};
+    /* Deux mesures du meme mot-cle : le planificateur Google Ads, et un
+       panel de navigation. Elles different, parfois du simple au double.
+       On montre les deux plutot que d'en elire une. */
+    const ck = item?.clickstream_keyword_info ?? {};
     const props = item?.keyword_properties ?? {};
     const intent = item?.search_intent_info ?? {};
     const t = trend(ki.monthly_searches);
@@ -155,6 +161,9 @@ app.post('/api/keyword/overview', async (req, res) => {
       months: (ki.monthly_searches ?? []).length,
       /* Volume dans les assistants IA. DataForSEO l'agrege : il ne se
          ventile pas par moteur, et on ne pretend pas le contraire. */
+      clickstream_volume: ck.search_volume ?? null,
+      clickstream_gender: ck.gender_distribution ?? null,
+      clickstream_age: ck.age_distribution ?? null,
       ai_volume: aiItem?.ai_search_volume ?? null,
       ai_note: aiItem
         ? null
@@ -212,9 +221,14 @@ app.post('/api/keyword/ideas', async (req, res) => {
     }));
     const isQuestion = (k: string) =>
       /^(comment|pourquoi|quel|quelle|quels|quelles|qui|quand|ou|est-ce|combien|que |qu'|what|how|why|where|when|which|who|is |are |can )/i.test(k);
+    const sum = (rows: any[]) => rows.reduce((n, r) => n + (r.volume ?? 0), 0);
+    const variants = items.filter((i: any) => !isQuestion(i.keyword));
+    const questions = items.filter((i: any) => isQuestion(i.keyword));
     res.json({
-      variants: items.filter((i: any) => !isQuestion(i.keyword)),
-      questions: items.filter((i: any) => isQuestion(i.keyword)),
+      variants,
+      questions,
+      variants_total: sum(variants),
+      questions_total: sum(questions),
       cost,
     });
   } catch (e) {
@@ -312,37 +326,39 @@ app.post('/api/keyword/batch', async (req, res) => {
   }
 });
 
-/** Volume du meme mot-cle sur plusieurs marches. Sur demande : chaque marche est facture. */
-const MARKETS = [
-  { code: 2250, label: 'France', lang: 'fr' },
-  { code: 2056, label: 'Belgique', lang: 'fr' },
-  { code: 2756, label: 'Suisse', lang: 'fr' },
-  { code: 2124, label: 'Canada', lang: 'fr' },
-  { code: 2638, label: 'Reunion', lang: 'fr' },
-  { code: 2480, label: 'Maurice', lang: 'fr' },
-  { code: 2450, label: 'Madagascar', lang: 'fr' },
+/** Le meme mot-cle pays par pays, comme le fait un outil du marche.
+    Passe par Labs : 0,012 $ l'appel au lieu de 0,09 $ chez Google Ads. */
+const COUNTRIES = [
+  { code: 2250, label: 'France', flag: '\u{1F1EB}\u{1F1F7}', lang: 'fr' },
+  { code: 2056, label: 'Belgique', flag: '\u{1F1E7}\u{1F1EA}', lang: 'fr' },
+  { code: 2756, label: 'Suisse', flag: '\u{1F1E8}\u{1F1ED}', lang: 'fr' },
+  { code: 2124, label: 'Canada', flag: '\u{1F1E8}\u{1F1E6}', lang: 'fr' },
+  { code: 2840, label: '\u00c9tats-Unis', flag: '\u{1F1FA}\u{1F1F8}', lang: 'en' },
+  { code: 2826, label: 'Royaume-Uni', flag: '\u{1F1EC}\u{1F1E7}', lang: 'en' },
 ];
 
-app.post('/api/keyword/markets', async (req, res) => {
+app.post('/api/keyword/countries', async (req, res) => {
   const keyword = sanitize(String(req.body?.keyword ?? ''));
   if (!keyword) return res.status(400).json({ error: 'Entrez un mot-cle.' });
   try {
     const out = await Promise.all(
-      MARKETS.map(async (m) => {
+      COUNTRIES.map(async (c) => {
         try {
-          const { task, cost } = await dfs('keywords_data/google_ads/search_volume/live', [
-            { keywords: [keyword], location_code: m.code, language_code: m.lang },
+          const { task, cost } = await dfs('dataforseo_labs/google/keyword_overview/live', [
+            { keywords: [keyword], location_code: c.code, language_code: c.lang },
           ]);
-          return { ...m, volume: task.result?.[0]?.search_volume ?? null, cost };
+          const it = task.result?.[0]?.items?.[0] ?? null;
+          return { ...c, volume: it?.keyword_info?.search_volume ?? null, cost };
         } catch {
-          return { ...m, volume: null, cost: 0, unavailable: true };
+          return { ...c, volume: null, cost: 0, unavailable: true };
         }
       }),
     );
+    out.sort((a, b) => (b.volume ?? -1) - (a.volume ?? -1));
     res.json({
-      markets: out.sort((a, b) => (b.volume ?? -1) - (a.volume ?? -1)),
-      total: out.reduce((n, m) => n + (m.volume ?? 0), 0),
-      cost: Number(out.reduce((n, m) => n + m.cost, 0).toFixed(5)),
+      countries: out,
+      total: out.reduce((n, c) => n + (c.volume ?? 0), 0),
+      cost: Number(out.reduce((n, c) => n + c.cost, 0).toFixed(5)),
     });
   } catch (e) {
     const err = e as DfsError;

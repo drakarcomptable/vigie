@@ -374,10 +374,13 @@ app.post('/api/keyword/serp', async (req, res) => {
   const location_code = Number(req.body?.location_code) || 2250;
   const language_code = String(req.body?.language_code ?? 'fr');
   const device = req.body?.device === 'mobile' ? 'mobile' : 'desktop';
+  /* Dix resultats se lisent en une page de Google, cent en dix : la
+     profondeur commande le temps d'attente autant que le prix. */
+  const depth = Number(req.body?.depth) === 10 ? 10 : 100;
   if (!keyword) return res.status(400).json({ error: 'Entrez un mot-cle.' });
   try {
     const { task, cost } = await dfs('serp/google/organic/live/advanced', [
-      { keyword, location_code, language_code, device, depth: 100 },
+      { keyword, location_code, language_code, device, depth },
     ]);
     const r = task.result?.[0] ?? {};
     const all = r.items ?? [];

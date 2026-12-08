@@ -122,6 +122,13 @@ export default function KeywordOverview() {
   const grown = useReveal(data?.keyword);
   const geoGrown = useReveal(geo?.total);
 
+  /* Chaque mesure arrive quand elle arrive. La page garde sa forme des
+     le premier affichage et montre ce qui manque, au lieu de paraitre
+     finie alors que la SERP est encore en route. */
+  const [waiting, setWaiting] = useState({ ideas: false, serp: false, geo: false, qs: false, deep: false });
+  const settle = (k: 'ideas' | 'serp' | 'geo' | 'qs' | 'deep') =>
+    setWaiting((w) => ({ ...w, [k]: false }));
+
   async function run(forced?: number | unknown) {
     const q = kw.trim();
     if (!q) return;
@@ -130,14 +137,31 @@ export default function KeywordOverview() {
     const tongue = LOCATIONS.find((l) => l.code === where)?.lang ?? 'fr';
     setBusy(true); setErr(null);
     setData(null); setIdeas(null); setSerp(null); setGeo(null); setCheck(null); setMonth(-1); setPage(0); setQs(null);
+    /* La SERP est la plus lente des cinq : elle n'a aucune raison
+       d'attendre que la vue d'ensemble soit revenue pour partir. */
+    const l = { location_code: where, language_code: tongue };
+    setWaiting({ ideas: true, serp: true, geo: true, qs: true, deep: true });
+    api.ideas(q, l).then(setIdeas).catch(() => {}).finally(() => settle('ideas'));
+    /* Deux lectures de la SERP. Les dix premiers resultats tiennent sur
+       une page de Google et reviennent vite ; les cent continuent
+       derriere et prennent la releve sans effacer ce qui est deja lu. */
+    /* La premiere page dit ce que la SERP contient : l'estime de Google,
+       ses blocs, ses questions. Les pages suivantes n'ajoutent que des
+       positions, et Google y annonce un compte degonfle — 85 la ou la
+       premiere page en annonce 755 millions — qu'il ne faut pas prendre
+       pour l'autre. On garde donc l'entete de la premiere et la liste la
+       plus longue, quel que soit l'ordre d'arrivee. */
+    const longest = (a: Serp, b: Serp) => (a.items.length >= b.items.length ? a.items : b.items);
+    api.serp(q, l, device, 10)
+      .then((top) => setSerp((cur) => (cur ? { ...top, items: longest(cur, top) } : top)))
+      .catch(() => {}).finally(() => settle('serp'));
+    api.serp(q, l, device, 100)
+      .then((deep) => setSerp((cur) => (cur ? { ...cur, items: longest(cur, deep) } : deep)))
+      .catch(() => {}).finally(() => { settle('serp'); settle('deep'); });
+    api.countries(q).then(setGeo).catch(() => {}).finally(() => settle('geo'));
+    api.questions(q, l).then(setQs).catch(() => {}).finally(() => settle('qs'));
     try {
-      const o = await api.overview(q, { location_code: where, language_code: tongue });
-      setData(o);
-      const l = { location_code: where, language_code: tongue };
-      api.ideas(q, l).then(setIdeas).catch(() => {});
-      api.serp(q, l, device).then(setSerp).catch(() => {});
-      api.countries(q).then(setGeo).catch(() => {});
-      api.questions(q, l).then(setQs).catch(() => {});
+      setData(await api.overview(q, l));
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -336,11 +360,13 @@ export default function KeywordOverview() {
             </Card>
           </div>
 
-          {ideas && (
+          {(ideas || waiting.ideas) && (
             <div className="mt-4 grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
-              <IdeaList title="Variantes de mots-clés" rows={ideas.variants.slice(0, 10)}
-                        count={ideas.available ?? ideas.variants.length} total={ideas.variants_total}
-                        onAll={() => goExplore(data.keyword)} />
+              <IdeaList title="Variantes de mots-clés" rows={ideas?.variants.slice(0, 10) ?? []}
+                        count={ideas ? ideas.available ?? ideas.variants.length : null}
+                        total={ideas?.variants_total ?? null}
+                        loading={!ideas}
+                        onAll={ideas ? () => goExplore(data.keyword) : undefined} />
               <IdeaList
                 title="Questions"
                 rows={[
@@ -349,13 +375,35 @@ export default function KeywordOverview() {
                   })),
                   ...(qs?.rows ?? []),
                 ].slice(0, 10)}
-                count={(qs?.total ?? 0) + (serp?.paa.length ?? 0)}
-                total={qs?.total_volume ?? 0}
-                onAll={() => goExplore(data.keyword, true)}
+                count={qs || serp ? (qs?.total ?? 0) + (serp?.paa.length ?? 0) : null}
+                total={qs?.total_volume ?? null}
+                loading={!qs && waiting.qs}
+                onAll={qs ? () => goExplore(data.keyword, true) : undefined}
               />
-              <Strategy rows={ideas.variants} seed={data.keyword}
+              <Strategy rows={ideas?.variants ?? []} seed={data.keyword} loading={!ideas}
                         onAll={() => goExplore(data.keyword)} />
             </div>
+          )}
+
+          {!serp && waiting.serp && (
+            <section className="card mt-4">
+              <div className="flex items-center gap-2 px-4 py-3.5 text-[15px] font-semibold">
+                Analyse de la SERP
+                <Loader2 size={14} className="animate-spin text-muted" />
+                <span className="text-[13px] font-normal text-muted">première page de Google en cours de lecture…</span>
+              </div>
+              <ol className="border-t">
+                {Array.from({ length: 6 }, (_, i) => (
+                  <li key={i} className="flex gap-3 border-b px-4 py-3 last:border-b-0">
+                    <span className="h-3 w-7 shrink-0 rounded bg-sunk" />
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="h-3 rounded bg-sunk" style={{ width: `${70 - i * 6}%` }} />
+                      <div className="h-2.5 w-32 rounded bg-sunk" />
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </section>
           )}
 
           {serp && serp.items.length > 0 && (
@@ -382,6 +430,11 @@ export default function KeywordOverview() {
 
               {/* Cent résultats, par dizaines, comme on les lit sur Google. */}
               <div className="flex flex-wrap gap-1 border-t px-4 py-2.5">
+                {waiting.deep && (
+                  <span className="flex items-center gap-1.5 px-1 text-[12.5px] text-muted">
+                    <Loader2 size={12} className="animate-spin" /> lecture des cent résultats…
+                  </span>
+                )}
                 {Array.from({ length: Math.ceil(serp.items.length / 10) }, (_, i) => (
                   <button
                     key={i}
@@ -421,8 +474,8 @@ export default function KeywordOverview() {
 
 /** Les variantes regroupees en sujets : chaque ligne est une page a ecrire. */
 function Strategy({
-  rows, seed, onAll,
-}: { rows: Idea[]; seed: string; onAll: () => void }) {
+  rows, seed, onAll, loading,
+}: { rows: Idea[]; seed: string; onAll: () => void; loading?: boolean }) {
   const groups = cluster(rows, seed, 8);
   const top = Math.max(...groups.map((g) => g.volume), 1);
   return (
@@ -433,7 +486,16 @@ function Strategy({
           Les variantes rassemblées par sujet. Une ligne, une page à écrire.
         </p>
       </div>
-      {groups.length === 0 ? (
+      {groups.length === 0 && loading ? (
+        <ul className="border-t">
+          {Array.from({ length: 5 }, (_, i) => (
+            <li key={i} className="border-b px-4 py-2.5 last:border-b-0">
+              <div className="h-3 rounded bg-sunk" style={{ width: `${75 - i * 7}%` }} />
+              <div className="mt-2 h-1.5 rounded-full bg-sunk" />
+            </li>
+          ))}
+        </ul>
+      ) : groups.length === 0 ? (
         <p className="border-t px-4 py-4 text-[13.5px] text-muted">
           Trop peu de variantes mesurées pour dégager des sujets.
         </p>
@@ -469,22 +531,37 @@ function Strategy({
 }
 
 function IdeaList({
-  title, rows, count, total, onAll,
-}: { title: string; rows: Idea[]; count: number; total: number; onAll?: () => void }) {
+  title, rows, count, total, onAll, loading,
+}: {
+  title: string; rows: Idea[]; count: number | null; total: number | null;
+  onAll?: () => void; loading?: boolean;
+}) {
   return (
     <section className="card">
       <div className="px-4 pb-3 pt-4">
         <h3 className="text-[15px] font-semibold">{title}</h3>
         <div className="mt-1.5 flex items-baseline gap-2.5">
           <span className="readout text-[28px] font-semibold leading-none tracking-tight text-link">
-            {compact(count)}
+            {count == null ? <span className="inline-block h-6 w-12 translate-y-1 rounded bg-sunk" /> : compact(count)}
           </span>
           <span className="text-[14px] text-muted">
-            Volume total : <span className="readout font-semibold text-ink">{compact(total)}</span>
+            Volume total :{' '}
+            {total == null
+              ? <span className="inline-block h-4 w-10 translate-y-0.5 rounded bg-sunk" />
+              : <span className="readout font-semibold text-ink">{compact(total)}</span>}
           </span>
         </div>
       </div>
-      {rows.length === 0 ? (
+      {rows.length === 0 && loading ? (
+        <ul className="border-t">
+          {Array.from({ length: 5 }, (_, i) => (
+            <li key={i} className="flex items-center gap-3 border-b px-4 py-2.5 last:border-b-0">
+              <div className="h-3 flex-1 rounded bg-sunk" style={{ width: `${80 - i * 8}%` }} />
+              <div className="h-3 w-8 rounded bg-sunk" />
+            </li>
+          ))}
+        </ul>
+      ) : rows.length === 0 ? (
         <p className="border-t px-4 py-4 text-[13.5px] text-muted">Aucune pour ce mot-clé.</p>
       ) : (
         <table className="w-full border-t text-[14px]">
@@ -506,7 +583,7 @@ function IdeaList({
           </tbody>
         </table>
       )}
-      {onAll && count > rows.length && (
+      {onAll && (count ?? 0) > rows.length && (
         <button onClick={onAll}
                 className="w-full border-t py-2.5 text-[13.5px] text-link hover:underline">
           Afficher les {volume(count)} mots-clés dans l'Explorateur

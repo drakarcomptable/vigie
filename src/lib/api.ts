@@ -74,8 +74,8 @@ export const api = {
     post<{ rows: Idea[]; total: number; total_volume: number; cost: number }>('/api/keyword/questions', {
       keyword, ...l,
     }),
-  serp: (keyword: string, l: Loc, device: 'desktop' | 'mobile' = 'desktop') =>
-    post<Serp>('/api/keyword/serp', { keyword, ...l, device }),
+  serp: (keyword: string, l: Loc, device: 'desktop' | 'mobile' = 'desktop', depth = 100) =>
+    post<Serp>('/api/keyword/serp', { keyword, ...l, device, depth }),
   batch: (keywords: string[], l: Loc) =>
     post<{ rows: BatchRow[]; requested: number; measured: number; cost: number }>('/api/keyword/batch', {
       keywords,

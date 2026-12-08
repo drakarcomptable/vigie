@@ -241,6 +241,62 @@ app.post('/api/keyword/ideas', async (req, res) => {
   }
 });
 
+/** L'exploration d'un mot-cle, facon « Keyword Magic » : trois modes de
+    correspondance, et tout ce qu'il faut pour filtrer ensuite sans repayer. */
+app.post('/api/keywords/magic', async (req, res) => {
+  const keyword = sanitize(String(req.body?.keyword ?? ''));
+  const location_code = Number(req.body?.location_code) || 2250;
+  const language_code = String(req.body?.language_code ?? 'fr');
+  const mode = String(req.body?.mode ?? 'phrase');
+  if (!keyword) return res.status(400).json({ error: 'Entrez un mot-cle.' });
+
+  const read = (kd: any) => {
+    const ki = kd?.keyword_info ?? {};
+    const si = kd?.serp_info ?? {};
+    return {
+      keyword: kd?.keyword ?? '',
+      volume: ki.search_volume ?? null,
+      difficulty: kd?.keyword_properties?.keyword_difficulty ?? null,
+      cpc: ki.cpc ?? null,
+      competition: ki.competition ?? null,
+      intent: kd?.search_intent_info?.main_intent ?? null,
+      features: (si.serp_item_types ?? []).length || null,
+      updated: ki.last_updated_time ?? null,
+    };
+  };
+
+  try {
+    if (mode === 'related') {
+      const { task, cost } = await dfs('dataforseo_labs/google/related_keywords/live', [
+        { keyword, location_code, language_code, depth: 4, limit: 1000, include_serp_info: true },
+      ]);
+      const r = task.result?.[0] ?? {};
+      return res.json({
+        rows: (r.items ?? []).map((i: any) => read(i.keyword_data)),
+        total: r.total_count ?? null,
+        mode,
+        cost,
+      });
+    }
+    const { task, cost } = await dfs('dataforseo_labs/google/keyword_suggestions/live', [
+      {
+        keyword,
+        location_code,
+        language_code,
+        exact_match: mode === 'exact',
+        limit: 1000,
+        include_serp_info: true,
+        order_by: ['keyword_info.search_volume,desc'],
+      },
+    ]);
+    const r = task.result?.[0] ?? {};
+    res.json({ rows: (r.items ?? []).map(read), total: r.total_count ?? null, mode, cost });
+  } catch (e) {
+    const err = e as DfsError;
+    res.status(err.status ?? 502).json({ error: err.message });
+  }
+});
+
 /** Les cent premiers resultats organiques, le compte annonce par Google,
     les fonctionnalites presentes et, s'il y en a, le bloc « Autres questions ». */
 app.post('/api/keyword/serp', async (req, res) => {

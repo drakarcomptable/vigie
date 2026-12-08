@@ -55,14 +55,9 @@ export default function App() {
           title="Vigie — accueil"
         >
           <svg viewBox="0 0 24 24" width="25" height="25" aria-hidden fill="none">
-            <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.4" opacity=".45" />
-            <circle cx="12" cy="12" r="3.2" stroke="currentColor" strokeWidth="1.6" />
-            <path
-              d="M12 1.6v3.4M12 19v3.4M1.6 12h3.4M19 12h3.4"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
+            <circle cx="12" cy="12" r="4.6" fill="currentColor" />
+            <circle cx="12" cy="12" r="9.3" stroke="currentColor" strokeWidth="1.5" strokeDasharray="1.3 3.4" opacity=".75" />
+            <circle cx="19.6" cy="7.4" r="2.1" fill="currentColor" />
           </svg>
           <span className="sr-only">Vigie</span>
         </button>

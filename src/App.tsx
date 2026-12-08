@@ -54,10 +54,14 @@ export default function App() {
           className="mb-3 grid h-9 w-9 place-items-center rounded-md text-brass"
           title="Vigie — accueil"
         >
-          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden fill="none">
-            <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.4" opacity=".45" />
-            <circle cx="12" cy="12" r="3.2" stroke="currentColor" strokeWidth="1.6" />
-            <path d="M12 1.6v3.4M12 19v3.4M1.6 12h3.4M19 12h3.4" stroke="currentColor" strokeWidth="1.6" />
+          <svg viewBox="0 0 64 64" width="26" height="26" aria-hidden fill="none">
+            <path
+              d="M12 12 L32 52 L52 12"
+              stroke="currentColor"
+              strokeWidth="11"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </svg>
           <span className="sr-only">Vigie</span>
         </button>

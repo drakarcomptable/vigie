@@ -42,6 +42,14 @@ export type Idea = {
 };
 
 export type SerpItem = { rank: number; title: string; url: string; domain: string; description: string };
+export type SerpFeature = { id: string; label: string };
+export type Serp = {
+  items: SerpItem[];
+  results_count: number | null;
+  features: SerpFeature[];
+  paa: { question: string }[];
+  cost: number;
+};
 
 export type BatchRow = {
   keyword: string;
@@ -63,9 +71,7 @@ export const api = {
       { keyword, ...l },
     ),
   serp: (keyword: string, l: Loc, device: 'desktop' | 'mobile' = 'desktop') =>
-    post<{ items: SerpItem[]; results_count: number | null; cost: number }>('/api/keyword/serp', {
-      keyword, ...l, device,
-    }),
+    post<Serp>('/api/keyword/serp', { keyword, ...l, device }),
   batch: (keywords: string[], l: Loc) =>
     post<{ rows: BatchRow[]; requested: number; measured: number; cost: number }>('/api/keyword/batch', {
       keywords,

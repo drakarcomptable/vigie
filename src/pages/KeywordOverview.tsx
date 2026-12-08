@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ExternalLink, Loader2, ShieldCheck } from 'lucide-react';
-import { api, LOCATIONS, type Overview, type Idea, type SerpItem, type Country } from '../lib/api';
+import { api, LOCATIONS, type Overview, type Idea, type Serp, type Country } from '../lib/api';
 import { volume, compact, money, percent, BAND_LABEL, band, BAND_COLOR, INTENT_LABEL, INTENT_STYLE, COMPETITION_LABEL } from '../lib/format';
 import { SearchBar, ErrorNote, Diff, Trend, Skeleton } from '../components/Bits';
 import { Toolbar } from '../components/Toolbar';
@@ -78,7 +78,8 @@ export default function KeywordOverview() {
   const [ideas, setIdeas] = useState<{
     variants: Idea[]; questions: Idea[]; variants_total: number; questions_total: number;
   } | null>(null);
-  const [serp, setSerp] = useState<SerpItem[] | null>(null);
+  const [serp, setSerp] = useState<Serp | null>(null);
+  const [page, setPage] = useState(0);
   const [geo, setGeo] = useState<{ countries: Country[]; total: number } | null>(null);
   const [check, setCheck] = useState<{ volume: number | null } | null>(null);
   const [cBusy, setCBusy] = useState(false);
@@ -97,13 +98,13 @@ export default function KeywordOverview() {
     const q = kw.trim();
     if (!q) return;
     setBusy(true); setErr(null);
-    setData(null); setIdeas(null); setSerp(null); setGeo(null); setCheck(null); setMonth(-1);
+    setData(null); setIdeas(null); setSerp(null); setGeo(null); setCheck(null); setMonth(-1); setPage(0);
     try {
       const o = await api.overview(q, { location_code: loc, language_code: lang });
       setData(o);
       const l = { location_code: loc, language_code: lang };
       api.ideas(q, l).then(setIdeas).catch(() => {});
-      api.serp(q, l, device).then((s) => setSerp(s.items)).catch(() => {});
+      api.serp(q, l, device).then(setSerp).catch(() => {});
       api.countries(q).then(setGeo).catch(() => {});
     } catch (e) {
       setErr((e as Error).message);
@@ -304,20 +305,62 @@ export default function KeywordOverview() {
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
               <IdeaList title="Variantes de mots-clés" rows={ideas.variants.slice(0, 10)}
                         count={ideas.variants.length} total={ideas.variants_total} />
-              <IdeaList title="Questions" rows={ideas.questions.slice(0, 10)}
-                        count={ideas.questions.length} total={ideas.questions_total} />
+              <IdeaList
+                title="Questions"
+                rows={[
+                  ...(serp?.paa ?? []).map((p) => ({
+                    keyword: p.question, volume: null, difficulty: null, cpc: null, intent: null,
+                  })),
+                  ...ideas.questions,
+                ].slice(0, 10)}
+                count={ideas.questions.length + (serp?.paa.length ?? 0)}
+                total={ideas.questions_total}
+              />
             </div>
           )}
 
-          {serp && serp.length > 0 && (
+          {serp && serp.items.length > 0 && (
             <section className="card mt-4">
-              <div className="px-4 py-3.5">
+              <div className="flex flex-wrap items-center gap-x-8 gap-y-3 px-4 py-3.5">
                 <h3 className="text-[15px] font-semibold">Analyse de la SERP</h3>
+                <div>
+                  <div className="text-[12px] text-muted">Résultats</div>
+                  <div className="readout text-[15px] font-semibold">
+                    {serp.results_count == null ? '—' : volume(serp.results_count)}
+                  </div>
+                </div>
+                {serp.features.length > 0 && (
+                  <div>
+                    <div className="text-[12px] text-muted">Fonctionnalités SERP</div>
+                    <div className="mt-0.5 flex flex-wrap gap-1.5">
+                      {serp.features.map((f) => (
+                        <span key={f.id} className="rounded-md bg-sunk px-2 py-0.5 text-[12px]">{f.label}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
+
+              {/* Cent résultats, par dizaines, comme on les lit sur Google. */}
+              <div className="flex flex-wrap gap-1 border-t px-4 py-2.5">
+                {Array.from({ length: Math.ceil(serp.items.length / 10) }, (_, i) => (
+                  <button
+                    key={i}
+                    onClick={() => setPage(i)}
+                    aria-current={i === page ? 'page' : undefined}
+                    className={`rounded-md border px-2.5 py-1 text-[12.5px] ${
+                      i === page ? 'border-link bg-sunk font-medium text-ink' : 'text-muted hover:border-brass'
+                    }`}
+                  >
+                    {i * 10 + 1}–{Math.min((i + 1) * 10, serp.items.length)}
+                  </button>
+                ))}
+              </div>
+
               <ol className="border-t">
-                {serp.map((s) => (
+                {serp.items.slice(page * 10, page * 10 + 10).map((s) => (
                   <li key={s.rank} className="flex gap-3 border-b px-4 py-2.5 last:border-b-0">
-                    <span className="readout w-5 shrink-0 pt-0.5 text-[13px] text-muted">{s.rank}</span>
+                    <span className="readout w-7 shrink-0 pt-0.5 text-[13px] text-muted">{s.rank}</span>
                     <div className="min-w-0">
                       <a href={s.url} target="_blank" rel="noreferrer noopener"
                          className="inline-flex items-start gap-1 text-[14.5px] text-link hover:underline">

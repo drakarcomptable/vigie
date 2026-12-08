@@ -221,8 +221,10 @@ app.post('/api/keyword/ideas', async (req, res) => {
       cpc: it.keyword_info?.cpc ?? null,
       intent: it.search_intent_info?.main_intent ?? null,
     }));
+    /* Une question n'est pas qu'une interrogation : « liste moi des agences »
+       en est une aussi, et c'est ainsi qu'on parle aux assistants. */
     const isQuestion = (k: string) =>
-      /^(comment|pourquoi|quel|quelle|quels|quelles|qui|quand|ou|est-ce|combien|que |qu'|what|how|why|where|when|which|who|is |are |can )/i.test(k);
+      /^(comment|pourquoi|quel|quelle|quels|quelles|qui |quand|o[uù] |est-ce|combien|que |qu'|c'est quoi|quest ce|liste|donne|trouve|cherche|je cherche|je recherche|recommande|conseille|what|how|why|where|when|which|who|is |are |can |should |does |do )/i.test(k);
     const sum = (rows: any[]) => rows.reduce((n, r) => n + (r.volume ?? 0), 0);
     const variants = items.filter((i: any) => !isQuestion(i.keyword));
     const questions = items.filter((i: any) => isQuestion(i.keyword));
@@ -239,7 +241,8 @@ app.post('/api/keyword/ideas', async (req, res) => {
   }
 });
 
-/** Les dix premiers resultats organiques : ce que Google affiche vraiment. */
+/** Les cent premiers resultats organiques, le compte annonce par Google,
+    les fonctionnalites presentes et, s'il y en a, le bloc « Autres questions ». */
 app.post('/api/keyword/serp', async (req, res) => {
   const keyword = String(req.body?.keyword ?? '').trim();
   const location_code = Number(req.body?.location_code) || 2250;
@@ -248,39 +251,63 @@ app.post('/api/keyword/serp', async (req, res) => {
   if (!keyword) return res.status(400).json({ error: 'Entrez un mot-cle.' });
   try {
     const { task, cost } = await dfs('serp/google/organic/live/advanced', [
-      { keyword, location_code, language_code, device, depth: 10 },
+      { keyword, location_code, language_code, device, depth: 100 },
     ]);
     const r = task.result?.[0] ?? {};
-    const items = (r.items ?? [])
+    const all = r.items ?? [];
+
+    const host = (u: string, fallback: string, crumb: string) => {
+      const from = (v: string) => {
+        try {
+          return new URL(v.startsWith('http') ? v : `https://${v}`).hostname.replace(/^www\./, '');
+        } catch {
+          return '';
+        }
+      };
+      const c = from(String(crumb ?? '').split('\u203a')[0].trim());
+      if (c && c !== 'google.com') return c;
+      const d = from(u);
+      return d && d !== 'google.com' ? d : fallback;
+    };
+
+    const items = all
       .filter((i: any) => i.type === 'organic')
-      .slice(0, 10)
       .map((i: any, n: number) => ({
         rank: n + 1,
         title: i.title ?? '',
-        /* L'URL renvoyee est une redirection Google : le vrai site est
-           dans le fil d'Ariane et dans website_name. */
-        domain: (() => {
-          const crumb = String(i.breadcrumb ?? '').split('\u203a')[0].trim();
-          const from = (u: string) => {
-            try {
-              return new URL(u.startsWith('http') ? u : `https://${u}`).hostname.replace(/^www\./, '');
-            } catch {
-              return '';
-            }
-          };
-          const d = from(crumb);
-          if (d && d !== 'google.com') return d;
-          const u = from(String(i.url ?? ''));
-          return u && u !== 'google.com' ? u : String(i.website_name ?? '');
-        })(),
-        site: i.website_name ?? null,
+        domain: host(String(i.url ?? ''), String(i.website_name ?? ''), String(i.breadcrumb ?? '')),
         url: (() => {
-          const crumb = String(i.breadcrumb ?? '').split('\u203a')[0].trim();
-          return crumb.startsWith('http') ? crumb : (i.url ?? '');
+          const c = String(i.breadcrumb ?? '').split('\u203a')[0].trim();
+          return c.startsWith('http') ? c : (i.url ?? '');
         })(),
         description: i.description ?? '',
       }));
-    res.json({ keyword, results_count: r.se_results_count ?? null, items, cost });
+
+    /* Les questions que Google affiche lui-meme : gratuites, on les paie
+       deja avec la SERP. C'est la source la plus sure qui existe. */
+    const paa: { question: string }[] = [];
+    for (const blk of all) {
+      if (blk.type !== 'people_also_ask') continue;
+      for (const q of blk.items ?? []) if (q.title) paa.push({ question: q.title });
+    }
+
+    const FEATURES: Record<string, string> = {
+      ai_overview: 'Aperçu par IA',
+      featured_snippet: 'Extrait optimisé',
+      images: 'Images',
+      video: 'Vidéos',
+      local_pack: 'Pack local',
+      people_also_ask: 'Autres questions',
+      related_searches: 'Recherches associées',
+      shopping: 'Shopping',
+      top_stories: 'À la une',
+      knowledge_graph: 'Panneau de connaissances',
+    };
+    const features = [...new Set(all.map((i: any) => i.type))]
+      .filter((t) => t !== 'organic' && FEATURES[t as string])
+      .map((t) => ({ id: t, label: FEATURES[t as string] }));
+
+    res.json({ keyword, results_count: r.se_results_count ?? null, items, features, paa, cost });
   } catch (e) {
     const err = e as DfsError;
     res.status(err.status ?? 502).json({ error: err.message });

@@ -314,23 +314,28 @@ app.post('/api/keyword/questions', async (req, res) => {
   if (!keyword) return res.status(400).json({ error: 'Entrez un mot-cle.' });
 
   try {
-    const salvos = await Promise.all(
-      QUESTION_WORDS.map(async (words) => {
-        const filters: any[] = [];
-        words.forEach((w, i) => {
-          if (i) filters.push('or');
-          filters.push(['keyword', 'like', `${w}%`]);
-        });
-        try {
-          return await dfs('dataforseo_labs/google/keyword_suggestions/live', [
+    /* En serie plutot qu'en parallele : la page lance deja une douzaine
+       d'appels d'un coup, et une salve refusee passait inapercue. */
+    const salvos: any[] = [];
+    const failed: string[] = [];
+    for (const words of QUESTION_WORDS) {
+      const filters: any[] = [];
+      words.forEach((w, i) => {
+        if (i) filters.push('or');
+        filters.push(['keyword', 'like', `${w}%`]);
+      });
+      try {
+        salvos.push(
+          await dfs('dataforseo_labs/google/keyword_suggestions/live', [
             { keyword, location_code, language_code, limit: 1000, filters,
               order_by: ['keyword_info.search_volume,desc'] },
-          ]);
-        } catch {
-          return null;
-        }
-      }),
-    );
+          ]),
+        );
+      } catch (e) {
+        failed.push(words[0]);
+        salvos.push(null);
+      }
+    }
 
     const seen = new Map<string, any>();
     let cost = 0;
@@ -352,6 +357,8 @@ app.post('/api/keyword/questions', async (req, res) => {
       rows,
       total: rows.length,
       total_volume: rows.reduce((n, r) => n + (r.volume ?? 0), 0),
+      /* Une salve refusee se dit, elle ne se cache pas derriere un total bas. */
+      incomplete: failed.length ? failed : null,
       cost: Number(cost.toFixed(5)),
     });
   } catch (e) {

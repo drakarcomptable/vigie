@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ExternalLink, Loader2, ShieldCheck } from 'lucide-react';
 import { api, LOCATIONS, type Overview, type Idea, type Serp, type Country } from '../lib/api';
 import { volume, compact, money, percent, BAND_LABEL, band, BAND_COLOR, INTENT_LABEL, INTENT_STYLE, COMPETITION_LABEL } from '../lib/format';
@@ -6,6 +6,7 @@ import { SearchBar, ErrorNote, Diff, Trend, Skeleton } from '../components/Bits'
 import { Toolbar } from '../components/Toolbar';
 import { GoogleMark, AiStack } from '../components/Engines';
 import { useCountUp, useReveal } from '../lib/motion';
+import { cluster } from '../lib/cluster';
 
 function Donut({ value }: { value: number | null }) {
   const r = 26;
@@ -69,6 +70,15 @@ function Row({
   );
 }
 
+/** Passer a l'Explorateur sans perdre ce qu'on regardait : le mot-cle
+    voyage, et la mesure en cours est mise de cote pour le retour. */
+function goExplore(keyword: string) {
+  try {
+    sessionStorage.setItem('vigie-explore', keyword);
+  } catch {}
+  window.location.hash = '/explorateur';
+}
+
 export default function KeywordOverview() {
   const [kw, setKw] = useState('');
   const [loc, setLoc] = useState(2250);
@@ -86,6 +96,23 @@ export default function KeywordOverview() {
   const [cBusy, setCBusy] = useState(false);
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [month, setMonth] = useState(-1);
+
+  /* Au retour de l'Explorateur, on retrouve la mesure telle qu'on l'a laissee. */
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem('vigie-overview');
+      if (!saved) return;
+      const o = JSON.parse(saved);
+      setKw(o.kw ?? ''); setLoc(o.loc ?? 2250); setData(o.data ?? null);
+      setIdeas(o.ideas ?? null); setSerp(o.serp ?? null); setGeo(o.geo ?? null); setQs(o.qs ?? null);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    if (!data) return;
+    try {
+      sessionStorage.setItem('vigie-overview', JSON.stringify({ kw, loc, data, ideas, serp, geo, qs }));
+    } catch {}
+  }, [kw, loc, data, ideas, serp, geo, qs]);
 
   const lang = LOCATIONS.find((l) => l.code === loc)?.lang ?? 'fr';
   const market = LOCATIONS.find((l) => l.code === loc)?.label ?? '';
@@ -163,16 +190,11 @@ export default function KeywordOverview() {
               </div>
               {data.volume_note ? (
                 <p className="mt-2 text-[12px] leading-snug text-muted">{data.volume_note}</p>
-              ) : (
+              ) : month >= 0 ? (
                 <p className="mt-1.5 text-[12.5px] text-muted">
-                  {month >= 0 ? `relevé de ${[...data.series].reverse()[month]?.label}` : `Google Ads, en ${market}`}
-                  {month < 0 && data.trend?.monthly != null && (
-                    <span style={{ color: data.trend.monthly >= 0 ? 'var(--color-kelp)' : 'var(--color-needle)' }}>
-                      {' '}· {percent(data.trend.monthly)} sur un mois
-                    </span>
-                  )}
+                  {[...data.series].reverse()[month]?.label}
                 </p>
-              )}
+              ) : null}
               {/* La seconde mesure, celle qu'emploient les outils du marché. */}
               <div className="mt-2 flex items-baseline gap-2 border-t pt-2 text-[11.5px]">
                 <span className="text-muted">Panel de navigation</span>
@@ -315,10 +337,10 @@ export default function KeywordOverview() {
           </div>
 
           {ideas && (
-            <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <div className="mt-4 grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
               <IdeaList title="Variantes de mots-clés" rows={ideas.variants.slice(0, 10)}
                         count={ideas.available ?? ideas.variants.length} total={ideas.variants_total}
-                        onAll={() => { window.location.hash = '/explorateur'; }} />
+                        onAll={() => goExplore(data.keyword)} />
               <IdeaList
                 title="Questions"
                 rows={[
@@ -329,8 +351,10 @@ export default function KeywordOverview() {
                 ].slice(0, 10)}
                 count={(qs?.total ?? 0) + (serp?.paa.length ?? 0)}
                 total={qs?.total_volume ?? 0}
-                onAll={() => { window.location.hash = '/explorateur'; }}
+                onAll={() => goExplore(data.keyword)}
               />
+              <Strategy rows={ideas.variants} seed={data.keyword}
+                        onAll={() => goExplore(data.keyword)} />
             </div>
           )}
 
@@ -392,6 +416,55 @@ export default function KeywordOverview() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Les variantes regroupees en sujets : chaque ligne est une page a ecrire. */
+function Strategy({
+  rows, seed, onAll,
+}: { rows: Idea[]; seed: string; onAll: () => void }) {
+  const groups = cluster(rows, seed, 8);
+  const top = Math.max(...groups.map((g) => g.volume), 1);
+  return (
+    <section className="card">
+      <div className="px-4 pb-3 pt-4">
+        <h3 className="text-[15px] font-semibold">Stratégie des mots-clés</h3>
+        <p className="mt-1 text-[12.5px] leading-snug text-muted">
+          Les variantes rassemblées par sujet. Une ligne, une page à écrire.
+        </p>
+      </div>
+      {groups.length === 0 ? (
+        <p className="border-t px-4 py-4 text-[13.5px] text-muted">
+          Trop peu de variantes mesurées pour dégager des sujets.
+        </p>
+      ) : (
+        <ul className="border-t">
+          {groups.map((g) => (
+            <li key={g.theme} className="border-b px-4 py-2.5 last:border-b-0">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="truncate text-[13.5px]" title={g.head}>{g.head}</span>
+                <span className="readout shrink-0 text-[13px] font-medium">{compact(g.volume)}</span>
+              </div>
+              <div className="mt-1.5 flex items-center gap-2">
+                <div className="h-[5px] flex-1 rounded-sm bg-sunk">
+                  <div className="h-full rounded-sm"
+                       style={{
+                         width: `${(g.volume / top) * 100}%`,
+                         background: g.difficulty == null ? 'var(--color-rule)' : BAND_COLOR[band(g.difficulty)],
+                       }} />
+                </div>
+                <span className="text-[11.5px] text-muted">
+                  {g.count} mots-clés{g.difficulty != null && ` · KD ${g.difficulty}`}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button onClick={onAll} className="w-full border-t py-2.5 text-[13.5px] text-link hover:underline">
+        Afficher tous les groupes
+      </button>
+    </section>
   );
 }
 

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, useEffect } from 'react';
-import { ChevronDown, Loader2, Search, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Loader2, Search, X } from 'lucide-react';
 import { LOCATIONS } from '../lib/api';
 import { volume, compact, money, INTENT_LABEL, INTENT_STYLE, BAND_COLOR, band } from '../lib/format';
 import { ErrorNote } from '../components/Bits';
@@ -117,8 +117,22 @@ export default function Explorer() {
   const [groupLimit, setGroupLimit] = useState(10);
   const [word, setWord] = useState<string | null>(null);
 
+  /* Arrive depuis la vue d'ensemble : le mot-cle suit, l'exploration part seule. */
+  useEffect(() => {
+    try {
+      const pending = sessionStorage.getItem('vigie-explore');
+      if (!pending) return;
+      sessionStorage.removeItem('vigie-explore');
+      setKw(pending);
+      setTimeout(() => runWith(pending, 'related'), 0);
+    } catch {}
+  }, []);
+
   async function run(m: Mode = mode) {
-    const q = kw.trim();
+    return runWith(kw.trim(), m);
+  }
+
+  async function runWith(q: string, m: Mode = mode) {
     if (!q) return;
     setBusy(true); setErr(null); setRows(null); setWord(null);
     try {
@@ -183,9 +197,15 @@ export default function Explorer() {
   return (
     <div className="pb-16">
       <div className="border-b px-7 py-3">
-        <h1 className="text-[21px] font-semibold tracking-tight">
-          <span className="text-muted">Explorateur :</span> {seed || <span className="text-muted">—</span>}
-        </h1>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <h1 className="text-[21px] font-semibold tracking-tight">
+            <span className="text-muted">Explorateur :</span> {seed || <span className="text-muted">—</span>}
+          </h1>
+          <button onClick={() => { window.location.hash = '/mots-cles'; }}
+                  className="flex items-center gap-1 text-[13.5px] text-link hover:underline">
+            <ArrowLeft size={14} /> Retour à la vue d'ensemble
+          </button>
+        </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px]">
           <span className="text-muted">Base de données :</span>
           <select value={loc} onChange={(e) => setLoc(Number(e.target.value))}
